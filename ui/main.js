@@ -1722,11 +1722,25 @@
     }
   }
 
+  // The toolbar export button is hidden (its controls live in the menu bar), so
+  // the chooser cannot stay anchored to it: move it to <body> and show it as a
+  // fixed popover under the top bar instead.
+  if (el.exportMenu && el.exportMenu.parentElement !== document.body) {
+    document.body.appendChild(el.exportMenu);
+  }
+
   // Cmd/Ctrl+E and the File menu both open the same export chooser.
   function openExportMenu() {
     if (!analysis || el.export.disabled) return;
     closeMenus();
     closeWinMenus();
+    const bar = document.querySelector(".bar");
+    const top = bar ? bar.getBoundingClientRect().bottom + 6 : 56;
+    el.exportMenu.style.position = "fixed";
+    el.exportMenu.style.top = top + "px";
+    el.exportMenu.style.right = "12px";
+    el.exportMenu.style.left = "auto";
+    el.exportMenu.style.zIndex = "1000";
     el.exportMenu.hidden = false;
     el.export.setAttribute("aria-expanded", "true");
     const first = el.exportMenu.querySelector(".menu-item:not(:disabled)");
@@ -1734,16 +1748,23 @@
   }
 
   for (const [button, panel] of menus) {
+    panel.addEventListener("click", (event) => {
+      if (event.target.closest(".menu-item")) closeMenus();
+    });
+    if (panel === el.exportMenu) continue;
     button.addEventListener("click", () => {
       const opening = panel.hidden;
       closeMenus();
       panel.hidden = !opening;
       button.setAttribute("aria-expanded", String(opening));
     });
-    panel.addEventListener("click", (event) => {
-      if (event.target.closest(".menu-item")) closeMenus();
-    });
   }
+
+  el.export.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (el.exportMenu.hidden) openExportMenu();
+    else closeMenus();
+  });
 
   let activeWinMenuBtn = null;
   let isWinMenuOpen = false;
@@ -1806,6 +1827,10 @@
       const action = actionBtn.dataset.action;
       const path = actionBtn.dataset.path;
       closeWinMenus();
+      closeMenus();
+      // Keep the click from reaching the document handler, which would close a
+      // menu this action just opened (e.g. Export as…).
+      e.stopPropagation();
       if (path) {
         openRecent(path);
       } else if (action) {
@@ -2011,7 +2036,9 @@
   }
 
   document.addEventListener("click", (event) => {
-    if (!event.target.closest(".menu-wrap")) closeMenus();
+    const inMenu = event.target.closest(".menu-wrap") ||
+      (el.exportMenu && el.exportMenu.contains(event.target));
+    if (!inMenu) closeMenus();
     if (isWinMenuOpen && el.winMenubar && !el.winMenubar.contains(event.target)) {
       closeWinMenus();
     }
