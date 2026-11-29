@@ -348,3 +348,49 @@ body.colors-window {
     grid-template-columns: 1fr;
   }
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+   Neo-brutalism layer for the palette window
+   ══════════════════════════════════════════════════════════════════════ */
+
+.colors-head { border-bottom: 2px solid var(--nb-border); }
+.colors-foot { border-top: 2px solid var(--nb-border); }
+
+.color-field-list,
+.color-picker-panel {
+  border: 2px solid var(--nb-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+  background: var(--paper);
+}
+
+.color-row { border: 2px solid transparent; border-radius: var(--radius-sm); }
+.color-row:hover {
+  background: color-mix(in srgb, var(--paper), var(--nb-yellow) 28%);
+}
+.color-row[aria-selected="true"] {
+  background: var(--nb-lavender);
+  border-color: var(--nb-border);
+  box-shadow: var(--shadow-sm);
+}
+
+.color-swatch {
+  border: 2px solid var(--nb-border);
+  border-radius: 5px;
+  box-shadow: none;
+}
+
+.color-hex {
+  border: 2px solid var(--nb-border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm);
+}
+.color-hex:focus-visible {
+  outline: none;
+  border-color: var(--nb-primary);
+  box-shadow: 3px 3px 0 0 var(--nb-primary);
+}
+.color-hex.invalid { border-color: var(--error); background: var(--error-wash); }
+
+.picker-square { border: 2px solid var(--nb-border); }
+.hue-slider { border: 2px solid var(--nb-border); }

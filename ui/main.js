@@ -86,6 +86,9 @@
     scoring: $("scoring"), configDialog: $("config-dialog"), configForm: $("config-form"),
     cfgTagger: $("cfg-tagger"), cfgThreshold: $("cfg-threshold"), cfgWeights: $("cfg-weights"),
     cfgScope: $("cfg-scope"), cfgKeywords: $("cfg-keywords"), cfgCues: $("cfg-cues"),
+    cfgTabs: $("cfg-tabs"), cfgSubnav: $("cfg-subnav"), cfgPlaces: $("cfg-places"),
+    cfgPanelDetection: $("cfg-panel-detection"), cfgPanelAppearance: $("cfg-panel-appearance"),
+    cfgSearch: $("cfg-search"), cfgSearchBtn: $("cfg-search-btn"), cfgSearchResults: $("cfg-search-results"),
     configError: $("config-error"), configLoad: $("config-load"), configSave: $("config-save"),
     colorsLight: $("cfg-colors-light"), colorsDark: $("cfg-colors-dark"),
     colorsEdit: $("cfg-colors-edit"), colorsExport: $("cfg-colors-export"),
@@ -147,6 +150,11 @@
   let redoStack = [];
   /** The configuration shown in the settings dialog. */
   let editing = null;
+  /** Which settings tab and block-detection place are open. */
+  let configTab = "detection";
+  let configPlace = "method";
+  /** Settings shown in the dialog, flattened for the search box. */
+  let configSearchIndex = [];
   /** Which blocks the list shows: "all", "unsure" or "changed". */
   let view = "all";
   /** Which block type the list shows: "all", or a block kind such as "theorem". */
@@ -1256,6 +1264,125 @@
     return key.charAt(0).toUpperCase() + key.slice(1).replaceAll("_", " ");
   }
 
+  const CONFIG_PLACE_TITLES = {
+    method: "Method",
+    scope: "Scope limits",
+    weights: "Weights",
+    keywords: "Keywords",
+    cues: "Cues",
+    appearance: "Appearance",
+  };
+
+  function setConfigTab(tab) {
+    configTab = tab === "appearance" ? "appearance" : "detection";
+    if (el.cfgTabs) {
+      for (const btn of el.cfgTabs.querySelectorAll('[role="tab"]')) {
+        const on = btn.dataset.tab === configTab;
+        btn.setAttribute("aria-selected", on ? "true" : "false");
+        btn.tabIndex = on ? 0 : -1;
+      }
+    }
+    if (el.cfgPanelDetection) el.cfgPanelDetection.hidden = configTab !== "detection";
+    if (el.cfgPanelAppearance) el.cfgPanelAppearance.hidden = configTab !== "appearance";
+  }
+
+  function setConfigPlace(place) {
+    configPlace = place;
+    if (el.cfgSubnav) {
+      for (const btn of el.cfgSubnav.querySelectorAll('[role="tab"]')) {
+        const on = btn.dataset.place === configPlace;
+        btn.setAttribute("aria-selected", on ? "true" : "false");
+        btn.tabIndex = on ? 0 : -1;
+      }
+    }
+    if (el.cfgPlaces) {
+      for (const section of el.cfgPlaces.querySelectorAll(".config-place")) {
+        section.hidden = section.dataset.place !== configPlace;
+      }
+    }
+  }
+
+  function buildConfigSearchIndex() {
+    const items = [];
+    const add = (tab, place, label, hint, target) => {
+      if (target) items.push({ tab, place, label, hint, target });
+    };
+    add("detection", "method", "Detection model", "CRF model or linear weighted sum",
+      el.cfgTagger && el.cfgTagger.querySelector('[aria-checked="true"]'));
+    const cfg = editing || currentConfig || {};
+    for (const key of Object.keys(cfg.scope || {})) {
+      add("detection", "scope", formatConfigLabel(key), "Scope limit (nodes)",
+        el.cfgScope && el.cfgScope.querySelector(`[data-key="${key}"]`));
+    }
+    add("detection", "weights", "Threshold", "Weighted sum threshold", el.cfgThreshold);
+    for (const key of Object.keys(cfg.weights || {})) {
+      add("detection", "weights", formatConfigLabel(key), "Feature weight",
+        el.cfgWeights && el.cfgWeights.querySelector(`[data-key="${key}"]`));
+    }
+    for (const rule of cfg.keywords || []) {
+      add("detection", "keywords", formatConfigLabel(rule.kind), "Keyword list",
+        el.cfgKeywords && el.cfgKeywords.querySelector(`[data-kind="${rule.kind}"]`));
+    }
+    for (const key of CUE_LISTS) {
+      add("detection", "cues", formatConfigLabel(key), "Cue list",
+        el.cfgCues && el.cfgCues.querySelector(`[data-key="${key}"]`));
+    }
+    add("appearance", "appearance", "Color palette", "Preview and export colors", el.colorsEdit);
+    add("appearance", "appearance", "Light colors", "Palette swatches", el.colorsLight);
+    add("appearance", "appearance", "Dark colors", "Palette swatches", el.colorsDark);
+    configSearchIndex = items;
+  }
+
+  function hideConfigSearch() {
+    if (!el.cfgSearchResults) return;
+    el.cfgSearchResults.hidden = true;
+    el.cfgSearchResults.replaceChildren();
+  }
+
+  function runConfigSearch(query) {
+    if (!el.cfgSearchResults) return;
+    const q = query.trim().toLowerCase();
+    if (!q) {
+      hideConfigSearch();
+      return;
+    }
+    const matches = configSearchIndex
+      .filter((item) =>
+        `${item.label} ${item.hint} ${CONFIG_PLACE_TITLES[item.place] || ""}`.toLowerCase().includes(q))
+      .slice(0, 10);
+    el.cfgSearchResults.replaceChildren();
+    if (!matches.length) {
+      el.cfgSearchResults.append(node("div", "config-search-empty", "No settings match “" + query.trim() + "”"));
+    } else {
+      for (const item of matches) {
+        const btn = node("button");
+        btn.type = "button";
+        btn.setAttribute("role", "option");
+        const where = item.tab === "appearance"
+          ? "Appearance"
+          : "Block detection › " + (CONFIG_PLACE_TITLES[item.place] || item.place);
+        btn.append(node("span", "result-label", item.label), node("span", "result-place", where));
+        btn.addEventListener("click", () => goToConfigSetting(item));
+        el.cfgSearchResults.append(btn);
+      }
+    }
+    el.cfgSearchResults.hidden = false;
+  }
+
+  function goToConfigSetting(item) {
+    setConfigTab(item.tab);
+    if (item.tab === "detection") setConfigPlace(item.place);
+    if (el.cfgSearch) el.cfgSearch.value = "";
+    hideConfigSearch();
+    const target = item.target;
+    if (target) {
+      requestAnimationFrame(() => {
+        target.scrollIntoView({ block: "center", behavior: "smooth" });
+        if (typeof target.focus === "function") target.focus({ preventScroll: true });
+      });
+    }
+  }
+
   function getTaggerValue() {
     if (!el.cfgTagger) return "crf";
     const active = el.cfgTagger.querySelector('[aria-checked="true"]');
@@ -1347,6 +1474,9 @@
       label.append(area);
       el.cfgCues.append(label);
     }
+    setConfigTab(configTab);
+    setConfigPlace(configPlace);
+    buildConfigSearchIndex();
   }
 
   function readConfig() {
@@ -1377,6 +1507,22 @@
     el.configError.hidden = false;
   }
 
+  function validateConfigForm() {
+    if (el.configForm.reportValidity()) return true;
+    const invalid = el.configForm.querySelector(":invalid");
+    const place = invalid && invalid.closest(".config-place");
+    if (place && place.dataset.place) {
+      if (el.cfgPlaces && el.cfgPlaces.contains(place)) {
+        setConfigTab("detection");
+        setConfigPlace(place.dataset.place);
+      } else {
+        setConfigTab("appearance");
+      }
+      el.configForm.reportValidity();
+    }
+    return false;
+  }
+
   async function showConfig() {
     try {
       fillConfig(await invoke("get_config"));
@@ -1388,7 +1534,7 @@
   }
 
   async function applyConfig() {
-    if (!el.configForm.reportValidity()) return;
+    if (!validateConfigForm()) return;
     try {
       const cfg = readConfig();
       await invoke("set_config", { config: cfg });
@@ -1440,9 +1586,51 @@
   el.configCancel.addEventListener("click", () => el.configDialog.close());
   el.configReset.addEventListener("click", () => configAction("reset_config", fillConfig));
   el.configLoad.addEventListener("click", () => configAction("load_config", fillConfig));
+
+  if (el.cfgTabs) {
+    el.cfgTabs.addEventListener("click", (event) => {
+      const btn = event.target.closest('[role="tab"]');
+      if (btn) setConfigTab(btn.dataset.tab);
+    });
+  }
+  if (el.cfgSubnav) {
+    el.cfgSubnav.addEventListener("click", (event) => {
+      const btn = event.target.closest('[role="tab"]');
+      if (btn) setConfigPlace(btn.dataset.place);
+    });
+  }
+  if (el.cfgSearch) {
+    el.cfgSearch.addEventListener("input", () => runConfigSearch(el.cfgSearch.value));
+    el.cfgSearch.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        const first = el.cfgSearchResults && el.cfgSearchResults.querySelector("button");
+        if (first) {
+          event.preventDefault();
+          first.click();
+        }
+      } else if (event.key === "Escape" && el.cfgSearchResults && !el.cfgSearchResults.hidden) {
+        event.preventDefault();
+        event.stopPropagation();
+        hideConfigSearch();
+      }
+    });
+  }
+  if (el.cfgSearchBtn) {
+    el.cfgSearchBtn.addEventListener("click", () => {
+      if (!el.cfgSearch) return;
+      el.cfgSearch.focus();
+      runConfigSearch(el.cfgSearch.value);
+    });
+  }
+  document.addEventListener("click", (event) => {
+    if (!el.cfgSearchResults || el.cfgSearchResults.hidden) return;
+    const search = el.cfgSearchResults.closest(".config-search");
+    if (search && !search.contains(event.target)) hideConfigSearch();
+  });
+
   el.configSave.addEventListener("click", async () => {
     // Save what is in the form, not only what was applied before.
-    if (!el.configForm.reportValidity()) return;
+    if (!validateConfigForm()) return;
     try {
       const cfg = readConfig();
       await invoke("set_config", { config: cfg });
@@ -2117,8 +2305,8 @@
         ghost.style.margin = "0";
         ghost.style.zIndex = "1000";
         ghost.style.pointerEvents = "none";
-        ghost.style.boxShadow = "0 8px 24px rgba(0, 0, 0, 0.22)";
-        ghost.style.transform = "scale(1.02)";
+        ghost.style.boxShadow = "6px 6px 0 0 var(--nb-border)";
+        ghost.style.transform = "translate(2px, 2px)";
         ghost.style.transition = "none";
         ghost.style.opacity = "0.95";
         el.orderDialog.appendChild(ghost);
