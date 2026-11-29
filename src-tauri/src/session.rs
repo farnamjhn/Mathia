@@ -896,6 +896,7 @@ impl Session {
     fn html_options(&self, options: &CompileOptions) -> Result<HtmlOptions, String> {
         let mut html_options = options.html_options()?;
         html_options.palette = self.palette.clone();
+        html_options.semantics = math_core::build_semantics(&self.config);
         Ok(html_options)
     }
 }

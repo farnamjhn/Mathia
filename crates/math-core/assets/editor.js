@@ -4,20 +4,65 @@
 (function () {
   "use strict";
 
-  var SEMANTIC_KEYWORDS = [
-    ["theorem", "Theorem", "قضیه", ["theorem", "thm", "قضیه"]],
-    ["lemma", "Lemma", "لم", ["lemma", "lem", "لم"]],
-    ["proposition", "Proposition", "گزاره", ["proposition", "prop", "گزاره"]],
-    ["corollary", "Corollary", "نتیجه", ["corollary", "cor", "نتیجه"]],
-    ["definition", "Definition", "تعریف", ["definition", "defn", "def", "تعریف"]],
-    ["proof", "Proof", "برهان", ["proof", "برهان", "اثبات"]],
-    ["example", "Example", "مثال", ["example", "exmp", "ex", "مثال"]],
-    ["remark", "Remark", "تذکر", ["remark", "rem", "note", "تذکر", "نکته", "توجه"]],
-    ["exercise", "Exercise", "تمرین", ["exercise", "problem", "تمرین", "مسئله", "مساله"]],
-    ["solution", "Solution", "حل", ["solution", "sol", "حل", "پاسخ"]],
-    ["claim", "Claim", "ادعا", ["claim", "ادعا"]],
-    ["notation", "Notation", "نمادگذاری", ["notation", "نماد", "نمادگذاری"]]
-  ];
+  /* Semantic block vocabulary is not defined here: the host serializes the
+     scoring config's `[[keywords]]` table into #mx-source-data as `semantics`:
+       [{ "kind": "theorem", "label": { "en": "Theorem", "fa": "قضیه" },
+          "aliases": ["thm", ...] }, ...]
+     The kind slug and both labels are also treated as aliases, so the config
+     only has to list the extra words. */
+  var semanticAliases = [];
+
+  function setSemantics(list) {
+    semanticAliases = [];
+    if (!Array.isArray(list)) {
+      if (window.console) {
+        console.warn("[mathia] source data has no `semantics`; semantic blocks will not be classified.");
+      }
+      return;
+    }
+    var seen = Object.create(null);
+    list.forEach(function (entry) {
+      if (!entry || typeof entry.kind !== "string") return;
+      var label = entry.label || {};
+      var words = [entry.kind, label.en, label.fa].concat(entry.aliases || []);
+      words.forEach(function (word) {
+        if (typeof word !== "string") return;
+        word = word.trim().toLowerCase();
+        if (!word || seen[word]) return;
+        seen[word] = true;
+        semanticAliases.push({ word: word, kind: entry.kind, label: label });
+      });
+    });
+    // Longest alias first so "proof sketch" wins over "proof".
+    semanticAliases.sort(function (a, b) { return b.word.length - a.word.length; });
+  }
+
+  function semanticLabel(entry, dir) {
+    var label = entry.label || {};
+    return dir === "rtl" ? (label.fa || entry.kind) : (label.en || entry.kind);
+  }
+
+  var ALIAS_TERMINATORS = " .:\uff1a\u200c";
+
+  function exactSemantic(word) {
+    word = String(word || "").toLowerCase();
+    for (var i = 0; i < semanticAliases.length; i++) {
+      if (semanticAliases[i].word === word) return semanticAliases[i];
+    }
+    return null;
+  }
+
+  function matchSemantic(probe) {
+    var lower = probe.toLowerCase();
+    for (var i = 0; i < semanticAliases.length; i++) {
+      var alias = semanticAliases[i];
+      if (lower === alias.word) return alias;
+      if (lower.indexOf(alias.word) === 0 && ALIAS_TERMINATORS.indexOf(lower.charAt(alias.word.length)) !== -1) {
+        return alias;
+      }
+    }
+    return null;
+  }
 
   var MATH_ENVS = {
     equation: 1, align: 1, alignat: 1, gather: 1, multline: 1, flalign: 1,
@@ -733,44 +778,34 @@
 
     var envMatch = trimmed.match(/^\\begin\{([a-zA-Z*]+)\}(?:\[([^\]]*)\])?/);
     if (envMatch && !MATH_ENVS[envMatch[1].replace(/\*$/, "")]) {
-      var envSlug = envMatch[1].replace(/\*$/, "").toLowerCase();
-      for (var eIdx = 0; eIdx < SEMANTIC_KEYWORDS.length; eIdx++) {
-        var row = SEMANTIC_KEYWORDS[eIdx];
-        if (row[3].indexOf(envSlug) !== -1) {
-          var lbl = dir === "rtl" ? row[2] : row[1];
-          return {
-            kind: row[0],
-            headingLevel: 0,
-            dir: dir,
-            label: lbl,
-            title: envMatch[2] ? lbl + " (" + envMatch[2] + ")" : lbl
-          };
-        }
+      var envEntry = exactSemantic(envMatch[1].replace(/\*$/, ""));
+      if (envEntry) {
+        var envLabel = semanticLabel(envEntry, dir);
+        return {
+          kind: envEntry.kind,
+          headingLevel: 0,
+          dir: dir,
+          label: envLabel,
+          title: envMatch[2] ? envLabel + " (" + envMatch[2] + ")" : envLabel
+        };
       }
     }
 
     var cleanFirst = firstLine.replace(/^\s*(?:[-*+]|\d+\.)\s+/, "");
     var boldOpener = cleanFirst.match(/^(?:\*\*|__|\*|_)\s*([^*\n_]+?)(?:\*\*|__|\*|_)/);
     var probe = (boldOpener ? boldOpener[1] : cleanFirst).trim();
-    for (var kIdx = 0; kIdx < SEMANTIC_KEYWORDS.length; kIdx++) {
-      var kw = SEMANTIC_KEYWORDS[kIdx];
-      var words = kw[3];
-      for (var wIdx = 0; wIdx < words.length; wIdx++) {
-        var word = words[wIdx];
-        var lowerProbe = probe.toLowerCase();
-        if (lowerProbe === word || lowerProbe.indexOf(word + " ") === 0 || lowerProbe.indexOf(word + ".") === 0 || lowerProbe.indexOf(word + ":") === 0 || lowerProbe.indexOf(word + "\u200c") === 0) {
-          var badgeLbl = dir === "rtl" ? kw[2] : kw[1];
-          var shortTitle = probe.replace(/[.:：]\s*$/, "").trim();
-          if (!shortTitle || shortTitle.length > 48) shortTitle = badgeLbl;
-          return {
-            kind: kw[0],
-            headingLevel: 0,
-            dir: dir,
-            label: badgeLbl,
-            title: shortTitle
-          };
-        }
-      }
+    var entry = matchSemantic(probe);
+    if (entry) {
+      var badgeLbl = semanticLabel(entry, dir);
+      var shortTitle = probe.replace(/[.:\uff1a]\s*$/, "").trim();
+      if (!shortTitle || shortTitle.length > 48) shortTitle = badgeLbl;
+      return {
+        kind: entry.kind,
+        headingLevel: 0,
+        dir: dir,
+        label: badgeLbl,
+        title: shortTitle
+      };
     }
 
     return {
@@ -955,6 +990,7 @@
       return;
     }
     if (!sourceData || !Array.isArray(sourceData.blocks)) return;
+    setSemantics(sourceData.semantics);
 
     var framed = window.parent !== window;
     var rtl = document.documentElement.dir === "rtl";
@@ -1890,6 +1926,7 @@
       }
       blocks = cloneData(payload.sourceData.blocks || []);
       sourceData = cloneData(payload.sourceData);
+      setSemantics(sourceData.semantics);
       syncSourceDataElement();
       updateCacheFromRenderedPatch(payload.blocksPatch);
       rebuildAllUnits();
@@ -2232,6 +2269,7 @@
           splitMarkdownUnits: splitMarkdownUnits,
           joinMarkdownUnits: joinMarkdownUnits,
           classifyClientBlock: classifyClientBlock,
+          setSemantics: setSemantics,
           safeUrl: safeUrl
         }
       };

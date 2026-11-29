@@ -44,7 +44,7 @@ pub use features::{
 };
 pub use html::{
     AiOptions, AiProvider, CustomProvider, EmbeddedFont, HtmlOptions, KatexAssets, MathAssets,
-    SourceBlockEntry, SourcePayload,
+    SemanticEntry, SemanticLabel, SourceBlockEntry, SourcePayload, build_semantics,
 };
 pub use model::{
     BlockType, Direction, Document, EndReason, EnvSpan, ListInfo, Node, NodeKind, SemanticBlock,

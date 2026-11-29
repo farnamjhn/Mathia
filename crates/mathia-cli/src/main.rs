@@ -317,6 +317,7 @@ fn run() -> Result<(), String> {
         Some(path) => Some(load_overrides(&path)?),
         None => None,
     };
+    let semantics = math_core::build_semantics(&config);
     let settings = Settings {
         config,
         html: HtmlOptions {
@@ -328,6 +329,7 @@ fn run() -> Result<(), String> {
                 providers: ai_providers,
                 custom_providers,
             },
+            semantics,
             ..HtmlOptions::default()
         },
         explain,

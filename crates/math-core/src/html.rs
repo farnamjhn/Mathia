@@ -6,8 +6,9 @@ use std::path::Path;
 use askama::Template;
 use serde::Serialize;
 
+use crate::config::ScoringConfig;
 use crate::error::{Error, Result};
-use crate::model::{BlockType, Document};
+use crate::model::{BlockType, Direction, Document};
 use crate::palette::ColorScheme;
 use crate::sha256::sha256;
 
@@ -240,6 +241,43 @@ pub struct HtmlOptions {
     /// Byte ranges (within `source_markdown`) belonging to each source file when
     /// multiple files are combined; empty for single-file documents.
     pub source_segments: Vec<Range<usize>>,
+    /// Semantic block vocabulary for the in-browser Live Preview classifier.
+    /// Empty means "use the built-in scoring config"; see [`build_semantics`].
+    pub semantics: Vec<SemanticEntry>,
+}
+
+/// Localized badge labels for a semantic block type.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SemanticLabel {
+    pub en: String,
+    pub fa: String,
+}
+
+/// One semantic block type as the Live Preview classifier sees it: the kind
+/// slug, its localized labels, and the keyword aliases that open it. Built from
+/// the same `[[keywords]]` table the Rust classifier reads, so the TOML stays
+/// the single source of truth.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SemanticEntry {
+    pub kind: String,
+    pub label: SemanticLabel,
+    pub aliases: Vec<String>,
+}
+
+/// Derives the Live Preview vocabulary from a scoring config's keyword rules.
+pub fn build_semantics(config: &ScoringConfig) -> Vec<SemanticEntry> {
+    config
+        .keywords
+        .iter()
+        .map(|rule| SemanticEntry {
+            kind: rule.kind.slug().to_string(),
+            label: SemanticLabel {
+                en: rule.kind.label(Direction::Ltr).to_string(),
+                fa: rule.kind.label(Direction::Rtl).to_string(),
+            },
+            aliases: rule.words.clone(),
+        })
+        .collect()
 }
 
 /// Per-block source metadata embedded into compiled HTML (`#mx-source-data`) so
@@ -266,6 +304,7 @@ pub struct SourcePayload {
     pub version: u8,
     pub direction: String,
     pub title: String,
+    pub semantics: Vec<SemanticEntry>,
     pub blocks: Vec<SourceBlockEntry>,
 }
 
@@ -332,6 +371,11 @@ pub fn build_source_payload(doc: &Document, options: &HtmlOptions) -> SourcePayl
         version: 1,
         direction: doc.direction.as_str().to_string(),
         title: title.to_string(),
+        semantics: if options.semantics.is_empty() {
+            build_semantics(&ScoringConfig::default())
+        } else {
+            options.semantics.clone()
+        },
         blocks,
     }
 }
@@ -872,6 +916,39 @@ mod tests {
             },
         )
         .unwrap()
+    }
+
+    #[test]
+    fn source_payload_semantics_come_from_the_config_keywords() {
+        let doc = analyze("**Theorem 1.** Trivial.", &ScoringConfig::default());
+        let payload = build_source_payload(&doc, &HtmlOptions::default());
+        let theorem = payload
+            .semantics
+            .iter()
+            .find(|entry| entry.kind == "theorem")
+            .expect("theorem entry");
+        assert_eq!(theorem.label.en, "Theorem");
+        assert_eq!(theorem.label.fa, "قضیه");
+        assert!(theorem.aliases.iter().any(|word| word == "thm"));
+
+        // A custom keyword table flows through instead of the built-in defaults.
+        let mut config = ScoringConfig::default();
+        config.keywords = vec![crate::config::KeywordRule {
+            kind: BlockType::Theorem,
+            words: vec!["satz".into()],
+        }];
+        let options = HtmlOptions {
+            semantics: build_semantics(&config),
+            ..Default::default()
+        };
+        let payload = build_source_payload(&doc, &options);
+        assert_eq!(payload.semantics.len(), 1);
+        assert_eq!(payload.semantics[0].aliases, vec!["satz".to_string()]);
+        assert!(
+            serde_json::to_string(&payload)
+                .unwrap()
+                .contains("\"semantics\"")
+        );
     }
 
     #[test]

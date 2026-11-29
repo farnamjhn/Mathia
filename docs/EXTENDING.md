@@ -37,6 +37,7 @@ This guide provides concrete, repeatable recipes for making common architectural
    - Update `from_env_name(name: &str)` to recognize LaTeX environments (`\begin{axiom}`).
    - Update `slug(self)` with the machine-readable name (e.g., `"axiom"`).
    - Update `label(self, dir: Direction)` with human-readable labels for both `Direction::Rtl` (Persian: e.g., `"اصل موضوع"`) and `Direction::Ltr` (English: e.g., `"Axiom"`).
+   - Add the bilingual opener words to `[[keywords]]` in `crates/math-core/assets/default_scoring.toml`. The Live Preview editor derives its vocabulary from that table plus `slug`/`label`, so no `editor.js` change is needed.
 
 2. **Update Lexicon & Feature Detection (`crates/math-core/src/features.rs`)**:
    - In `Lexicon::new(config: &ScoringConfig)`, register the Persian and English opener keywords and patterns for the new block type.
