@@ -20,6 +20,7 @@ pub mod markdown;
 pub mod mindmap;
 pub mod model;
 pub mod normalize;
+pub mod palette;
 pub mod parser;
 pub mod repair;
 mod scoping;
@@ -50,6 +51,7 @@ pub use model::{
     TocEntry,
 };
 pub use normalize::normalize_markdown;
+pub use palette::{COLOR_FIELDS, COLOR_SCHEME_VERSION, ColorField, ColorScheme, Palette};
 pub use repair::{Repair, repair_markdown, wrap_bare_math};
 pub use tagger::{BioTag, HeuristicTagger, NodeScore, SequenceTagger, TaggedNode};
 

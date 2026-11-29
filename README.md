@@ -317,6 +317,13 @@ start screen) holds a ready-made prompt to paste into your OCR / vision LLM, so 
 It transcribes using the conventions that Mathia detects. **Options → Fix Markdown…** saves a
 repaired copy of the open file (see [Running Mathia](#running-mathia)) and switches to it.
 
+**View → Color Palette…** opens a window for changing the colors of the compiled HTML
+(light and dark palettes separately). Each named field accepts a hex code or the square
+gradient picker. Changes apply to the preview immediately and are used for exports; print
+and PDF output stay neutral. The **Color palette** section of Settings shows both palettes
+and links to the same editor. **Export…** and **Import…** use a versioned
+`mathia-colors.json` file containing both palettes.
+
 <!-- DOCUMENTATION -->
 ## Documentation
 

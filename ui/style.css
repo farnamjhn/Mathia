@@ -1062,6 +1062,24 @@ pre {
   line-height: 1.45;
   max-width: 56ch;
 }
+.color-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 4px;
+}
+.color-summary span {
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 4px;
+}
+.color-actions {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
 .config-row-threshold {
   margin-bottom: 14px;
 }

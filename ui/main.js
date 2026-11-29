@@ -87,6 +87,9 @@
     cfgTagger: $("cfg-tagger"), cfgThreshold: $("cfg-threshold"), cfgWeights: $("cfg-weights"),
     cfgScope: $("cfg-scope"), cfgKeywords: $("cfg-keywords"), cfgCues: $("cfg-cues"),
     configError: $("config-error"), configLoad: $("config-load"), configSave: $("config-save"),
+    colorsLight: $("cfg-colors-light"), colorsDark: $("cfg-colors-dark"),
+    colorsEdit: $("cfg-colors-edit"), colorsExport: $("cfg-colors-export"),
+    colorsImport: $("cfg-colors-import"), colorsReset: $("cfg-colors-reset"),
     decision: $("decision"), decisionRun: $("decision-run"), decisionDialog: $("decision-dialog"),
     dmProvider: $("dm-provider"), dmModel: $("dm-model"), dmUrl: $("dm-url"), dmKey: $("dm-key"),
     dmKeyHint: $("dm-key-hint"), dmRemoveKey: $("dm-remove-key"), dmTest: $("dm-test"),
@@ -127,6 +130,8 @@
   let orderPaths = [];
   let analysis = null;
   let revision = 0;
+  /** Latest document palette CSS, pushed into the preview without recompiling. */
+  let paletteCss = "";
   let selected = null;
   /** First node of the selected block: keeps the selection when a
    *  correction changes the block's id. */
@@ -204,6 +209,11 @@
   function postToFrame(kind) {
     const frame = el.frame.contentWindow;
     if (frame) frame.postMessage({ mathia: kind }, "*");
+  }
+
+  function postPaletteToFrame() {
+    const frame = el.frame.contentWindow;
+    if (frame) frame.postMessage({ mathia: "set-palette", css: paletteCss }, "*");
   }
 
   function setLiveEditState(enabled) {
@@ -1370,6 +1380,7 @@
   async function showConfig() {
     try {
       fillConfig(await invoke("get_config"));
+      loadColorSchemeSummary();
       if (!el.configDialog.open) el.configDialog.showModal();
     } catch (error) {
       setStatus(String(error), true);
@@ -1403,6 +1414,27 @@
     }
   }
 
+  function renderColorSummary(container, palette, fields) {
+    if (!container) return;
+    container.replaceChildren();
+    for (const field of fields || []) {
+      const swatch = node("span");
+      swatch.style.background = palette[field.key];
+      swatch.title = field.label + " " + palette[field.key];
+      container.append(swatch);
+    }
+  }
+
+  async function loadColorSchemeSummary() {
+    try {
+      const view = await invoke("get_color_scheme");
+      renderColorSummary(el.colorsLight, view.scheme.light, view.fields);
+      renderColorSummary(el.colorsDark, view.scheme.dark, view.fields);
+    } catch (error) {
+      configFailed(error);
+    }
+  }
+
   el.scoring.addEventListener("click", showConfig);
   el.configApply.addEventListener("click", applyConfig);
   el.configCancel.addEventListener("click", () => el.configDialog.close());
@@ -1419,6 +1451,45 @@
       const dest = await invoke("save_config");
       if (dest) setStatus("Settings saved to " + dest);
       refresh(true);
+    } catch (error) {
+      configFailed(error);
+    }
+  });
+
+  el.colorsEdit.addEventListener("click", async () => {
+    el.configDialog.close();
+    try {
+      await invoke("open_colors_window");
+    } catch (error) {
+      setStatus(String(error), true);
+    }
+  });
+  el.colorsExport.addEventListener("click", async () => {
+    try {
+      const dest = await invoke("export_color_scheme");
+      if (dest) setStatus("Color scheme saved to " + dest);
+    } catch (error) {
+      configFailed(error);
+    }
+  });
+  el.colorsImport.addEventListener("click", async () => {
+    try {
+      const view = await invoke("import_color_scheme");
+      if (view) {
+        renderColorSummary(el.colorsLight, view.scheme.light, view.fields);
+        renderColorSummary(el.colorsDark, view.scheme.dark, view.fields);
+        setStatus("Color scheme imported");
+      }
+    } catch (error) {
+      configFailed(error);
+    }
+  });
+  el.colorsReset.addEventListener("click", async () => {
+    try {
+      const view = await invoke("reset_color_scheme");
+      renderColorSummary(el.colorsLight, view.scheme.light, view.fields);
+      renderColorSummary(el.colorsDark, view.scheme.dark, view.fields);
+      setStatus("Restored the built-in colors");
     } catch (error) {
       configFailed(error);
     }
@@ -1901,6 +1972,9 @@
         if (themeBtn) themeBtn.click();
         break;
       }
+      case "colors":
+        invoke("open_colors_window").catch((err) => setStatus(String(err), true));
+        break;
       case "guide":
         showGuide("initial");
         break;
@@ -2400,6 +2474,18 @@
       }
     }
   });
+
+  listen("color-scheme-changed", (event) => {
+    const data = event.payload;
+    if (!data || typeof data.css !== "string") return;
+    paletteCss = data.css;
+    postPaletteToFrame();
+    if (data.scheme && el.configDialog.open) {
+      renderColorSummary(el.colorsLight, data.scheme.light, data.fields);
+      renderColorSummary(el.colorsDark, data.scheme.dark, data.fields);
+    }
+  });
+  el.frame.addEventListener("load", postPaletteToFrame);
 
   listen("menu-action", (event) => {
     handleMenuAction(event.payload);

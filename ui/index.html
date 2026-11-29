@@ -85,6 +85,10 @@
       <button type="button" class="menu-action" data-action="theme_toggle">
         <span>Toggle Color Theme</span>
       </button>
+      <div class="menu-divider"></div>
+      <button type="button" class="menu-action" data-action="colors">
+        <span>Color Palette…</span>
+      </button>
     </div>
   </div>
 
@@ -594,6 +598,28 @@ BEFORE YOU ANSWER, CHECK
     <section class="config-section">
       <h3 class="config-section-title">Cues <span class="hint">(one per line)</span></h3>
       <div id="cfg-cues" class="config-cues"></div>
+    </section>
+
+    <section class="config-section">
+      <h3 class="config-section-title">Color palette</h3>
+      <p class="hint">Colors used in the compiled HTML preview and exports. Changes apply immediately.</p>
+      <div class="config-row">
+        <span class="config-row-label">Light</span>
+        <div id="cfg-colors-light" class="color-summary"></div>
+      </div>
+      <div class="config-row">
+        <span class="config-row-label">Dark</span>
+        <div id="cfg-colors-dark" class="color-summary"></div>
+      </div>
+      <div class="config-row">
+        <span class="config-row-label">Scheme</span>
+        <div class="config-row-control color-actions">
+          <button id="cfg-colors-edit" class="btn small" type="button">Edit colors…</button>
+          <button id="cfg-colors-export" class="btn small" type="button">Export…</button>
+          <button id="cfg-colors-import" class="btn small" type="button">Import…</button>
+          <button id="cfg-colors-reset" class="btn small" type="button">Restore defaults</button>
+        </div>
+      </div>
     </section>
   </form>
   <p id="config-error" class="config-error" role="alert" hidden></p>

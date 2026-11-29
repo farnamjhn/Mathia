@@ -8,6 +8,7 @@ use serde::Serialize;
 
 use crate::error::{Error, Result};
 use crate::model::{BlockType, Document};
+use crate::palette::ColorScheme;
 use crate::sha256::sha256;
 
 const STYLE_CSS: &str = include_str!("../assets/style.css");
@@ -224,6 +225,8 @@ impl AiOptions {
 #[derive(Debug, Clone, Default)]
 pub struct HtmlOptions {
     pub math: MathAssets,
+    /// User-selected document colors; the built-in palette leaves the CSS untouched.
+    pub palette: ColorScheme,
     /// Overrides the title taken from the document's first heading.
     pub title: Option<String>,
     /// Source basename used as the mind map root when the document has no H1.
@@ -561,6 +564,14 @@ pub fn render_with_raw_content(
     css.push_str(include_str!("../assets/editor.css"));
     if has_ai {
         css.push_str(AI_CSS);
+    }
+    if !options.palette.is_default() {
+        let palette_css = options.palette.document_css();
+        if let Some(pos) = css.find("@media print {") {
+            css.insert_str(pos, &palette_css);
+        } else {
+            css.push_str(&palette_css);
+        }
     }
     let mut connect_origins: Vec<String> = active_providers
         .iter()
@@ -942,6 +953,29 @@ mod tests {
         assert!(inline.contains(".katex{font:x}"));
         assert!(inline.contains(r"var s='<\/script>';"));
         assert!(!inline.contains("cdn.jsdelivr.net"));
+    }
+
+    #[test]
+    fn custom_palette_is_injected_before_print_rules() {
+        let default_html = render_sample(MathAssets::None);
+        assert!(!default_html.contains("--mx-text:#000000;"));
+
+        let doc = analyze(SAMPLE, &ScoringConfig::default());
+        let mut palette = crate::ColorScheme::default();
+        palette.light.text = "#123456".into();
+        palette.dark.background = "#654321".into();
+        let html = render(
+            &doc,
+            &HtmlOptions {
+                palette,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let palette_pos = html.find("--mx-text:#123456;").unwrap();
+        let print_pos = html.find("@media print {").unwrap();
+        assert!(palette_pos < print_pos);
+        assert!(html.contains("--mx-bg:#654321;"));
     }
 
     #[test]

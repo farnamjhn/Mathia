@@ -1259,9 +1259,26 @@
     });
   }
 
+  /* The desktop app can update the document palette without recompiling. */
+  function setupPalette() {
+    if (window.parent === window) return;
+    window.addEventListener("message", function (e) {
+      if (e.source !== window.parent || !e.data || e.data.mathia !== "set-palette") return;
+      var css = typeof e.data.css === "string" ? e.data.css : "";
+      var style = document.getElementById("mx-palette-live");
+      if (!style) {
+        style = document.createElement("style");
+        style.id = "mx-palette-live";
+        document.head.appendChild(style);
+      }
+      style.textContent = css;
+    });
+  }
+
   function start() {
     setupTheme();
     setupPrint();
+    setupPalette();
     setupHostLink();
     renderMath();
     setupCopy();

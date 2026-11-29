@@ -9,6 +9,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod colors;
 mod decision;
 mod dock;
 mod menu;
@@ -19,7 +20,9 @@ mod update;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
-use math_core::{ConfigFormat, ScopeOverrides, ScoringConfig};
+use math_core::{
+    COLOR_FIELDS, ColorField, ColorScheme, ConfigFormat, ScopeOverrides, ScoringConfig,
+};
 use tauri::{
     AppHandle, DragDropEvent, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder,
     WindowEvent,
@@ -35,6 +38,25 @@ use session::{
 pub struct CompileProgress {
     pub progress: f32,
     pub stage: String,
+}
+
+/// The current palette plus the metadata the Color Palette window renders.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct ColorSchemeView {
+    pub scheme: ColorScheme,
+    pub fields: &'static [ColorField],
+    pub css: String,
+}
+
+impl ColorSchemeView {
+    fn new(scheme: ColorScheme) -> Self {
+        let css = scheme.document_css();
+        Self {
+            scheme,
+            fields: &COLOR_FIELDS,
+            css,
+        }
+    }
 }
 
 /// Scheme of the preview frame; the frontend builds the URL with
@@ -108,6 +130,22 @@ fn lock_decision(state: &SharedDecision) -> MutexGuard<'_, decision::Decision> {
 
 fn data_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     app.path().app_data_dir().map_err(|e| e.to_string())
+}
+
+/// Opens the Color Palette window, or focuses it if it is already open.
+fn show_colors_window(app: &AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("colors") {
+        let _ = window.show();
+        let _ = window.set_focus();
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(app, "colors", WebviewUrl::App("colors.html".into()))
+        .title("Color Palette")
+        .inner_size(900.0, 680.0)
+        .min_inner_size(720.0, 520.0)
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 /// The document waiting in the print window. Kept apart from the session's
@@ -827,6 +865,85 @@ async fn save_config(app: AppHandle, state: State<'_, Shared>) -> Result<Option<
     Ok(Some(display(&dest)))
 }
 
+#[tauri::command]
+async fn get_color_scheme(state: State<'_, Shared>) -> Result<ColorSchemeView, String> {
+    Ok(ColorSchemeView::new(lock(&state).palette().clone()))
+}
+
+#[tauri::command]
+async fn set_color_scheme(
+    app: AppHandle,
+    state: State<'_, Shared>,
+    scheme: ColorScheme,
+) -> Result<ColorSchemeView, String> {
+    let scheme = scheme.normalized()?;
+    colors::save(&app, &scheme)?;
+    lock(&state).set_palette(scheme.clone());
+    let view = ColorSchemeView::new(scheme);
+    let _ = app.emit("color-scheme-changed", &view);
+    Ok(view)
+}
+
+#[tauri::command]
+async fn reset_color_scheme(
+    app: AppHandle,
+    state: State<'_, Shared>,
+) -> Result<ColorSchemeView, String> {
+    let scheme = ColorScheme::default();
+    colors::clear(&app);
+    lock(&state).set_palette(scheme.clone());
+    let view = ColorSchemeView::new(scheme);
+    let _ = app.emit("color-scheme-changed", &view);
+    Ok(view)
+}
+
+#[tauri::command]
+async fn export_color_scheme(
+    app: AppHandle,
+    state: State<'_, Shared>,
+) -> Result<Option<String>, String> {
+    let scheme = lock(&state).palette().clone();
+    let Some(dest) = app
+        .dialog()
+        .file()
+        .add_filter("Color scheme", &["json"])
+        .set_file_name("mathia-colors.json")
+        .blocking_save_file()
+    else {
+        return Ok(None);
+    };
+    let dest = dest.into_path().map_err(|e| e.to_string())?;
+    scheme.save(&dest)?;
+    Ok(Some(display(&dest)))
+}
+
+#[tauri::command]
+async fn import_color_scheme(
+    app: AppHandle,
+    state: State<'_, Shared>,
+) -> Result<Option<ColorSchemeView>, String> {
+    let Some(picked) = app
+        .dialog()
+        .file()
+        .add_filter("Color scheme", &["json"])
+        .blocking_pick_file()
+    else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    let scheme = ColorScheme::load(&path)?;
+    colors::save(&app, &scheme)?;
+    lock(&state).set_palette(scheme.clone());
+    let view = ColorSchemeView::new(scheme);
+    let _ = app.emit("color-scheme-changed", &view);
+    Ok(Some(view))
+}
+
+#[tauri::command]
+fn open_colors_window(app: AppHandle) -> Result<(), String> {
+    show_colors_window(&app)
+}
+
 /// The decision model's settings; never the key itself.
 #[tauri::command]
 async fn get_decision_model(
@@ -965,7 +1082,9 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .on_menu_event(|app, event| {
             let id = event.id().as_ref();
-            if let Some(recent_path) = id.strip_prefix("recent:") {
+            if id == "colors" {
+                let _ = show_colors_window(app);
+            } else if let Some(recent_path) = id.strip_prefix("recent:") {
                 let _ = app.emit("menu-open-recent", recent_path);
             } else {
                 let _ = app.emit("menu-action", id);
@@ -996,6 +1115,9 @@ fn main() {
             lock(&app.state::<Shared>()).set_recent(saved.clone());
             if let Ok(dir) = app.path().app_data_dir() {
                 *lock_decision(&app.state::<SharedDecision>()) = decision::Decision::load(&dir);
+            }
+            if let Some(scheme) = colors::load(app.handle()) {
+                lock(&app.state::<Shared>()).set_palette(scheme);
             }
             #[cfg(target_os = "macos")]
             {
@@ -1067,6 +1189,12 @@ fn main() {
             reset_config,
             load_config,
             save_config,
+            get_color_scheme,
+            set_color_scheme,
+            reset_color_scheme,
+            export_color_scheme,
+            import_color_scheme,
+            open_colors_window,
             set_window_theme,
             source_stamp,
             set_overrides,

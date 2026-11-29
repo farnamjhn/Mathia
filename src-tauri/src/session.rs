@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use math_core::{
-    AiOptions, AiProvider, BlockType, CustomProvider, Document, HtmlOptions, MathAssets,
-    ScopeOverrides, ScoringConfig, TaggedNode,
+    AiOptions, AiProvider, BlockType, ColorScheme, CustomProvider, Document, HtmlOptions,
+    MathAssets, ScopeOverrides, ScoringConfig, TaggedNode,
 };
 use serde::{Deserialize, Serialize};
 
@@ -201,6 +201,8 @@ pub struct LiveEditResult {
 #[derive(Debug, Default)]
 pub struct Session {
     config: ScoringConfig,
+    /// Colors used by the compiled HTML preview and exports.
+    palette: ColorScheme,
     /// Corrections made in the inspector, keyed by node index of the open
     /// document. The frontend clears them when it opens another file.
     overrides: ScopeOverrides,
@@ -507,7 +509,7 @@ impl Session {
     where
         F: FnMut(f32, &str),
     {
-        let mut html_options = options.html_options()?;
+        let mut html_options = self.html_options(options)?;
         let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
             .map_err(|e| format!("{}: {e}", dir.display()))?
             .filter_map(|entry| entry.ok().map(|e| e.path()))
@@ -581,7 +583,7 @@ impl Session {
     {
         on_progress(0.1, "Reading document…");
         let content = self.read(source)?;
-        let mut html_options = options.html_options()?;
+        let mut html_options = self.html_options(options)?;
         html_options.source_name = match source {
             Source::Path(path) => path
                 .file_name()
@@ -653,7 +655,7 @@ impl Session {
                         &self.config,
                         options.title.as_deref(),
                     );
-                    let mut html_options = options.html_options()?;
+                    let mut html_options = self.html_options(options)?;
                     html_options.source_name = path
                         .file_name()
                         .map(|name| name.to_string_lossy().into_owned());
@@ -677,7 +679,7 @@ impl Session {
                         &self.overrides,
                     );
                     let current_doc = &current_analysis.document;
-                    let mut old_opts = options.html_options()?;
+                    let mut old_opts = self.html_options(options)?;
                     old_opts.source_markdown = Some(combined_norm.clone());
                     old_opts.source_segments = segments.clone();
                     let old_payload = math_core::html::build_source_payload(current_doc, &old_opts);
@@ -784,7 +786,7 @@ impl Session {
         let compiled = self.compile_preview_with_progress(source, options, |_, _| {})?;
         let analysis = self.analyze(source)?;
         let stamp = self.stamp(source)?;
-        let mut html_options = options.html_options()?;
+        let mut html_options = self.html_options(options)?;
         html_options.source_name = match source {
             Source::Path(path) => path
                 .file_name()
@@ -881,6 +883,20 @@ impl Session {
         config.validate().map_err(|e| e.to_string())?;
         self.config = config;
         Ok(())
+    }
+
+    pub fn palette(&self) -> &ColorScheme {
+        &self.palette
+    }
+
+    pub fn set_palette(&mut self, palette: ColorScheme) {
+        self.palette = palette;
+    }
+
+    fn html_options(&self, options: &CompileOptions) -> Result<HtmlOptions, String> {
+        let mut html_options = options.html_options()?;
+        html_options.palette = self.palette.clone();
+        Ok(html_options)
     }
 }
 
@@ -1224,6 +1240,24 @@ mod tests {
             .compile(&text(), &CompileOptions::default())
             .unwrap();
         assert!(!plain.contains("connect-src"));
+    }
+
+    #[test]
+    fn palette_is_used_by_compile() {
+        let mut session = Session::default();
+        let mut scheme = ColorScheme::default();
+        scheme.light.text = "#123456".into();
+        session.set_palette(scheme);
+        let (html, _) = session
+            .compile(&text(), &CompileOptions::default())
+            .unwrap();
+        assert!(html.contains("--mx-text:#123456;"));
+
+        session.set_palette(ColorScheme::default());
+        let (html, _) = session
+            .compile(&text(), &CompileOptions::default())
+            .unwrap();
+        assert!(!html.contains("--mx-text:#123456;"));
     }
 
     #[test]

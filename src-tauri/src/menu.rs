@@ -126,6 +126,8 @@ pub fn build_app_menu<R: Runtime>(
                 .build(app)?,
         )
         .item(&MenuItemBuilder::with_id("theme_toggle", "Toggle Color Theme").build(app)?)
+        .separator()
+        .item(&MenuItemBuilder::with_id("colors", "Color Palette…").build(app)?)
         .build()?;
 
     // --- Tools menu ---
