@@ -2,7 +2,7 @@
 //! a thin CLI over `math-core`, handy for trying the compiler on real files:
 //!
 //! ```text
-//! mathia notes.md [-o notes.html] [--config scoring.toml] [--explain] [--font F.woff2] [--ai] [--ai-custom URL]
+//! mathia notes.md [-o notes.html] [--config scoring.toml] [--tagger crf|weighted-sum] [--explain] [--font F.woff2] [--ai] [--ai-custom URL]
 //! mathia chapters/ [-o site/] [--watch]
 //! mathia notes.md --fix [-o notes.fixed.md]
 //! ```
@@ -13,7 +13,7 @@ use std::time::{Duration, SystemTime};
 
 use math_core::{
     AiOptions, AiProvider, ConfigFormat, CustomProvider, EmbeddedFont, HtmlOptions, KatexAssets,
-    MathAssets, ScopeOverrides, ScoringConfig,
+    MathAssets, ScopeOverrides, ScoringConfig, TaggerModel,
 };
 use math_judge::{CachedJudge, CommandJudge, Policy, Replay};
 
@@ -21,16 +21,20 @@ use math_judge::{CachedJudge, CommandJudge, Policy, Replay};
 const KATEX_CDN_VERSION: &str = "0.16.22";
 
 const USAGE: &str = "usage: mathia <input.md | input.html | folder> [options]
+       mathia dump-features <input.md | input.html> [-o output.json] [--config scoring.toml] [--overrides file.json]
 
   -o, --output FILE     where to write the HTML (default: input with .html, or .clean.html for HTML);
-                        for a folder input, the output folder (default: the input folder)
+                        for a folder input, the output folder (default: the input folder);
+                        for dump-features, where to write the JSON (default: stdout)
       --watch           recompile whenever an input file changes (Ctrl+C stops)
       --fix             write repaired Markdown instead of HTML: inline formulas that
                         lost their $ $, \\( \\) delimiters, bare environments, unbalanced $
                         (default output: input with .fixed.md; -o may name the input itself)
+      --dump-features   dump AST nodes and extracted NodeFeatures as JSON (or subcommand: mathia dump-features <input.md | input.html>)
       --config FILE     scoring configuration (.toml or .json)
+      --tagger MODEL    block detection model: weighted-sum (default) or crf
       --dump-config     print the default scoring configuration as TOML and exit
-      --explain         print every node's scores and why each block ended
+      --explain         print every node's BIO tag and why each block ended
       --font FILE       embed a WOFF2 text font (repeatable; family from the file name);
                         replaces the bundled Vazirmatn
       --no-font         embed no text font (the reader's installed fonts are used)
@@ -93,6 +97,7 @@ fn run() -> Result<(), String> {
     let mut output: Option<PathBuf> = None;
     let mut katex_dir: Option<PathBuf> = None;
     let mut config_path: Option<PathBuf> = None;
+    let mut tagger: Option<TaggerModel> = None;
     let mut fonts: Vec<PathBuf> = Vec::new();
     let mut title: Option<String> = None;
     let mut no_math = false;
@@ -100,6 +105,7 @@ fn run() -> Result<(), String> {
     let mut explain = false;
     let mut watch = false;
     let mut fix = false;
+    let mut dump_features = false;
     let mut ai_providers: Vec<AiProvider> = Vec::new();
     let mut custom_providers: Vec<CustomProvider> = Vec::new();
     let mut judge_command: Option<String> = None;
@@ -119,6 +125,20 @@ fn run() -> Result<(), String> {
             "-o" | "--output" => output = Some(value(&mut args, &arg)?.into()),
             "--katex-dir" => katex_dir = Some(value(&mut args, &arg)?.into()),
             "--config" => config_path = Some(value(&mut args, &arg)?.into()),
+            "--tagger" => {
+                let name = value(&mut args, &arg)?;
+                tagger = Some(match name.trim().to_ascii_lowercase().as_str() {
+                    "crf" => TaggerModel::Crf,
+                    "weighted-sum" | "weighted_sum" | "weighted" | "linear" | "heuristic" => {
+                        TaggerModel::WeightedSum
+                    }
+                    other => {
+                        return Err(format!(
+                            "--tagger: unknown model '{other}' (use crf or weighted-sum)"
+                        ));
+                    }
+                });
+            }
             "--font" => fonts.push(value(&mut args, &arg)?.into()),
             "--title" => title = Some(value(&mut args, &arg)?),
             "--no-math" => no_math = true,
@@ -126,6 +146,7 @@ fn run() -> Result<(), String> {
             "--explain" => explain = true,
             "--watch" => watch = true,
             "--fix" => fix = true,
+            "dump-features" | "--dump-features" => dump_features = true,
             "--judge" => judge_command = Some(value(&mut args, &arg)?),
             "--judge-model" => judge_model = Some(value(&mut args, &arg)?),
             "--judge-cache" => judge_cache = Some(value(&mut args, &arg)?.into()),
@@ -211,6 +232,33 @@ fn run() -> Result<(), String> {
         return Err("--judge-model, --judge-cache and --judge-log need --judge".into());
     }
 
+    if dump_features {
+        if watch || judge_command.is_some() || fix {
+            return Err("dump-features does not go with --watch, --judge or --fix".into());
+        }
+        if input.is_dir() {
+            return Err("dump-features takes a Markdown or HTML file, not a folder".into());
+        }
+        let mut config = match config_path {
+            Some(path) => ScoringConfig::load(path).map_err(|e| e.to_string())?,
+            None => ScoringConfig::default(),
+        };
+        if let Some(tagger) = tagger {
+            config.tagger = tagger;
+        }
+        let overrides = match overrides_path {
+            Some(path) => Some(load_overrides(&path)?),
+            None => None,
+        };
+        let json = dump_features_json(&input, &config, overrides.as_ref())?;
+        if let Some(out) = output {
+            std::fs::write(&out, json).map_err(|e| format!("{}: {e}", out.display()))?;
+        } else {
+            println!("{json}");
+        }
+        return Ok(());
+    }
+
     if fix {
         if watch || judge_command.is_some() || overrides_path.is_some() {
             return Err(
@@ -220,10 +268,13 @@ fn run() -> Result<(), String> {
         return fix_files(&input, output);
     }
 
-    let config = match config_path {
+    let mut config = match config_path {
         Some(path) => ScoringConfig::load(path).map_err(|e| e.to_string())?,
         None => ScoringConfig::default(),
     };
+    if let Some(tagger) = tagger {
+        config.tagger = tagger;
+    }
     if no_font && !fonts.is_empty() {
         return Err("--font and --no-font exclude each other".into());
     }
@@ -266,6 +317,7 @@ fn run() -> Result<(), String> {
         Some(path) => Some(load_overrides(&path)?),
         None => None,
     };
+    let semantics = math_core::build_semantics(&config);
     let settings = Settings {
         config,
         html: HtmlOptions {
@@ -277,6 +329,8 @@ fn run() -> Result<(), String> {
                 providers: ai_providers,
                 custom_providers,
             },
+            semantics,
+            ..HtmlOptions::default()
         },
         explain,
         judge: judge_command.map(|command| JudgeSettings {
@@ -331,6 +385,22 @@ fn is_html(path: &Path) -> bool {
 
 fn is_supported(path: &Path) -> bool {
     is_markdown(path) || is_html(path)
+}
+
+/// `dump-features` for one Markdown or HTML file, as pretty JSON.
+fn dump_features_json(
+    input: &Path,
+    config: &ScoringConfig,
+    overrides: Option<&ScopeOverrides>,
+) -> Result<String, String> {
+    let content =
+        std::fs::read_to_string(input).map_err(|e| format!("{}: {e}", input.display()))?;
+    let dump = if is_html(input) || math_core::is_html(&content) {
+        math_core::dump_features_from_html(&content, config, overrides)
+    } else {
+        math_core::dump_features_with_overrides(&content, config, overrides)
+    };
+    serde_json::to_string_pretty(&dump).map_err(|e| e.to_string())
 }
 
 /// `(input, output)` pairs: one for a file, one per Markdown or HTML file (sorted,
@@ -464,7 +534,7 @@ fn compile_file(input: &Path, output: &Path, settings: &Settings) -> Result<(), 
             math_core::clean_html::reindex(&mut analysis);
         }
         if settings.explain {
-            print!("{}", analysis.explain(settings.config.threshold));
+            print!("{}", analysis.explain());
         }
         let html = math_core::html::render(&analysis.document, &html_options)
             .map_err(|e| e.to_string())?;
@@ -501,9 +571,10 @@ fn compile_file(input: &Path, output: &Path, settings: &Settings) -> Result<(), 
         (None, None) => math_core::analyze_detailed(&markdown, config),
     };
     if settings.explain {
-        print!("{}", analysis.explain(config.threshold));
+        print!("{}", analysis.explain());
     }
     let document = analysis.document;
+    html_options.source_markdown = Some(math_core::normalize_markdown(&markdown));
     let html = math_core::html::render(&document, &html_options).map_err(|e| e.to_string())?;
     std::fs::write(output, html).map_err(|e| format!("{}: {e}", output.display()))?;
 
@@ -567,5 +638,36 @@ fn main() -> ExitCode {
             eprintln!("error: {message}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dump_features_on_html_input_produces_valid_nodes_and_features() {
+        let path =
+            std::env::temp_dir().join(format!("mathia-dump-features-{}.html", std::process::id()));
+        let html = "<html><body><h1>Groups</h1>\
+                    <p><strong>Theorem 1.</strong> Let $G$ be a finite group.</p>\
+                    <p>$$|G| = \\sum_{g \\in G} 1$$</p></body></html>";
+        std::fs::write(&path, html).expect("writes the fixture");
+        let json =
+            dump_features_json(&path, &ScoringConfig::default(), None).expect("dumps features");
+        let _ = std::fs::remove_file(&path);
+
+        let dump: math_core::FeatureDump = serde_json::from_str(&json).expect("valid JSON");
+        assert!(!dump.nodes.is_empty());
+        assert_eq!(dump.nodes.len(), dump.features.len());
+        for (index, node) in dump.nodes.iter().enumerate() {
+            assert_eq!(node.index, index);
+            assert!(!node.kind.is_empty());
+            assert_eq!(node.char_len, node.flat_text.chars().count());
+        }
+        assert!(dump.nodes.iter().any(|n| n.kind == "heading"));
+        assert!(dump.nodes.iter().any(|n| n.kind == "display_math"));
+        assert!(dump.features.iter().any(|f| f.lead.is_some()));
+        assert!(dump.bio_tags.is_none());
     }
 }

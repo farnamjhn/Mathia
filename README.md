@@ -11,7 +11,7 @@
 <br />
 <div align="center">
   <a href="https://github.com/farnamjhn/Mathia">
-    <img src="src-tauri/icons/dock-light.png" alt="Mathia logo" width="120" height="120">
+    <img src="src-tauri/icons/icon.png" alt="Mathia logo" width="120" height="120">
   </a>
 
   <h3 align="center">Mathia</h3>
@@ -53,11 +53,12 @@
       <a href="#usage">Usage</a>
       <ul>
         <li><a href="#cli-options">CLI Options</a></li>
-        <li><a href="#decision-models">Decision Models</a></li>
+        <li><a href="#decision-pipeline">Decision Pipeline</a></li>
         <li><a href="#interactive-ai">Interactive AI</a></li>
         <li><a href="#desktop-app">Desktop App</a></li>
       </ul>
     </li>
+    <li><a href="#documentation">Documentation</a></li>
     <li><a href="#development">Development</a></li>
     <li><a href="#license">License</a></li>
   </ol>
@@ -91,10 +92,12 @@ Similar fields should be fine with this compiler as well.
 
 | Path | Purpose |
 |---|---|
-| `crates/math-core` | Parser, feature extraction, block classifier and HTML renderer |
+| `crates/math-core` | Parser, feature extraction, block classifier (weighted-sum / CRF) and HTML/Markdown renderers |
 | `crates/math-judge` | Decision models around the classifier: JSON contract, external-process judge, verdict cache, replay logs |
-| `crates/mathia-cli` | Command-line front end (`mathia`) |
-| `src-tauri`, `ui` | Desktop app (Tauri v2, `mathia-app`) and its frontend |
+| `crates/mathia-cli` | Command-line front end (`mathia`) and feature dumper |
+| `src-tauri`, `ui` | Desktop app (Tauri v2, `mathia-app`) and sandboxed UI |
+| `ml/` | Dev-only Python flywheel for synthetic OCR data, CRF training, and evaluation |
+| `docs/` | System architecture, extension recipes, and technical documentation |
 
 <!-- GETTING STARTED -->
 ## Getting Started
@@ -108,6 +111,36 @@ Prebuilt desktop bundles for macOS, Windows and Linux are attached to each
 platform and open it. Releases are built automatically when a `v*` tag is pushed, and the
 bundles are unsigned unless signing secrets are configured, so your OS may ask you to confirm
 before opening the app.
+
+### Auto-updates
+
+The desktop app checks for a newer release on startup, then once an hour while it runs, and
+from **Check for Updates…** in the Help menu (macOS: the Mathia menu). A check reads
+`https://github.com/farnamjhn/Mathia/releases/latest/download/latest.json`, so it always sees
+the newest *published* release; drafts stay invisible until you publish them. When an update is
+available the app shows its version and notes, and **Install and Restart** downloads the signed
+bundle, verifies it and relaunches.
+
+Updates are signed with a minisign keypair. The public key lives in
+`src-tauri/tauri.conf.json` (`plugins.updater.pubkey`); the private key is only used by the
+release workflow. To use your own keypair:
+
+```sh
+npx @tauri-apps/cli signer generate -w ~/.tauri/mathia.key
+```
+
+Then put the generated public key in `tauri.conf.json` and add these repository secrets
+(Settings → Secrets and variables → Actions):
+
+| Secret | Value |
+| --- | --- |
+| `TAURI_SIGNING_PRIVATE_KEY` | the contents of the private key file |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | the password chosen when generating it (empty if none) |
+
+`release.yml` signs every bundle with that key and writes a `latest.json` manifest into the
+draft release, so publishing the draft is all that is needed to ship an update.
+Keep the tag and the workspace `version` in `Cargo.toml` in step (tag `v0.2.0` for version
+`0.2.0`): the app compares its own version with the tag to decide whether an update exists.
 
 ### Build from Source
 
@@ -183,9 +216,11 @@ interval. English words and parenthesised glosses are never touched.
 ### CLI Options
 
 - `--config scoring.toml` — scoring configuration (TOML or JSON); `--dump-config` prints the
-  defaults. `[scorer] model = "tree"` switches from the weighted sum to a static decision tree
-  over the same features.
-- `--explain` — print every node's scores and why each block ended where it did.
+  defaults, which live in `crates/math-core/assets/default_scoring.toml` and are loaded at
+  runtime (override with `MATHIA_DEFAULT_CONFIG=/path/to/scoring.toml`).
+- `--tagger weighted-sum|crf` — choose block detection: the linear weighted sum (default) or the
+  trained CRF model.
+- `--explain` — print every node's BIO tag and confidence, and why each block ended where it did.
 - `--font F.woff2` — embed this WOFF2 text font instead of the bundled Vazirmatn; `--no-font`
   embeds none.
 - `--katex-dir DIR` — inline a local KaTeX distribution; `--no-math` leaves LaTeX unrendered.
@@ -196,17 +231,23 @@ interval. English words and parenthesised glosses are never touched.
 - `--ai-custom [NAME=]URL` — pin a custom OpenAI-compatible provider to one endpoint
   (repeatable: e.g. `https://api.deepseek.com/v1`, `ollama=http://localhost:11434/v1`).
 
-### Decision Models
+### Decision Pipeline
 
-`--judge CMD` lets an external model review every block: `CMD` reads one JSON request per line
-on stdin (block text with LaTeX, neighbours, proposed type and scope) and answers one verdict
-per line (`accept`, `incomplete`, `overreach`, `reject`, `{"retype": "lemma"}`,
-`{"end_at": 7}`, `{"start_at": 3}`, optionally with a `confidence`).
+Block detection runs one pipeline with a selectable tagger:
+
+1. **Static lexical features** — [`Lexicon`](crates/math-core/src/features.rs) extracts a feature record per node.
+2. **Sequence tagger** — choose one of:
+   - **Linear weighted sum** (default) — a deterministic score per candidate type from the configurable `[weights]` and `threshold`, with greedy structural scoping.
+   - **Linear-Chain CRF** — a joint BIO sequence labeling model trained with `sklearn-crfsuite` on bilingual textbook datasets and decoded in pure Rust via Viterbi dynamic programming with embedded compile-time weights (`crf_weights.json`). Switch with `--tagger crf`, `tagger = "crf"` in the config, or **Options → CRF model for detection** in the desktop app.
+3. **Deterministic guardrails** — labelled leads are anchored, references and keyword mentions are demoted, argument openers are sanitized, and strongly labelled openers get structural scopes.
+4. **Optional External Judge (`--judge CMD`)** — lets an external model review proposed blocks. `CMD` reads one JSON request per line on stdin (block text with LaTeX, neighbours, proposed type and scope) and answers one verdict per line (`accept`, `incomplete`, `overreach`, `reject`, `{"retype": "lemma"}`, `{"end_at": 7}`, `{"start_at": 3}`, optionally with a `confidence`).
 
 `--judge-cache FILE` keeps verdicts keyed by block text, type and `--judge-model`, so an
 unchanged document is not sent again; `--judge-log FILE` records the resulting corrections,
 and `--overrides FILE` replays them later without the model. The contract is documented in
 `crates/math-judge`.
+
+In the desktop app and CLI, confidence gating can automatically escalate ambiguous spans (where the selected tagger's confidence is low, or high-logic paragraphs follow a statement) to the judge layer while keeping clean documents instant and free.
 
 ### Interactive AI
 
@@ -265,16 +306,35 @@ Corrections and **Expand block** work on imported HTML pages as well as Markdown
 to undo, `⇧⌘Z` / `Ctrl+Shift+Z` or `Ctrl+Y` to redo. They cover both corrections and text
 highlights, in the order they were made.
 
-**Export → Export as Markdown…** writes the compiled document back out as Markdown: the same
+**Export as… → Markdown** (also `⌘E` / `Ctrl+E`) writes the compiled document back out as Markdown: the same
 text, with every block labelled the way the inspector shows it (`**Theorem 1.** …`), LaTeX
 environments kept as environments, and the corrections applied. It is also how an HTML page
 becomes Markdown — open the HTML file and export.
 
-**Options → Detection settings…** edits the thresholds, weights, keywords and scorer, and
+**Options → Settings…** edits the thresholds, weights, keywords and scorer, and
 loads or saves configuration files. The **Transcription prompt** button (also shown on the
 start screen) holds a ready-made prompt to paste into your OCR / vision LLM, so the Markdown
 It transcribes using the conventions that Mathia detects. **Options → Fix Markdown…** saves a
 repaired copy of the open file (see [Running Mathia](#running-mathia)) and switches to it.
+
+**View → Color Palette…** opens a window for changing the colors of the compiled HTML
+(light and dark palettes separately). Each named field accepts a hex code or the square
+gradient picker. Changes apply to the preview immediately and are used for exports; print
+and PDF output stay neutral. The **Color palette** section of Settings shows both palettes
+and links to the same editor. **Export…** and **Import…** use a versioned
+`mathia-colors.json` file containing both palettes.
+
+<!-- DOCUMENTATION -->
+## Documentation
+
+Comprehensive architecture, design, and extension documentation is available in the [`docs/`](docs/) directory:
+
+- [**System Overview & Architecture (`docs/ARCHITECTURE.md`)**](docs/ARCHITECTURE.md) — Authoritative blueprint covering the compiler pipeline, AST representation, block detection stages, Linear-Chain CRF model with Viterbi decoding, deterministic guardrails, external judge wiring, and the client-side interactive AI security model.
+- [**Extension Guide (`docs/EXTENDING.md`)**](docs/EXTENDING.md) — Step-by-step developer recipes for adding new semantic block types, adding feature signals, retraining & deploying CRF weights, adding CLI options, adding Tauri IPC commands, and integrating new AI providers.
+- [**Known Issues & Technical Debt (`docs/KNOWN_ISSUES.md`)**](docs/KNOWN_ISSUES.md) — Detailed catalog of grounded architectural constraints, implicit assumptions, fragile couplings, and edge cases.
+- [**Real-Notes LLM Labeling (`docs/REAL_NOTES_LABELING.md`)**](docs/REAL_NOTES_LABELING.md) — End-to-end guide to extracting real Markdown/HTML notes, labeling BIO tags with an LLM, validating the output, and feeding it into CRF training.
+- [**CRF Retraining (`docs/RETRAINING.md`)**](docs/RETRAINING.md) — Operational loop for collecting user corrections and real notes, exporting feedback, retraining, syncing the transition temperature, rebuilding, and verifying snapshots.
+- [**ML Flywheel Developer Guide (`ml/README.md`)**](ml/README.md) — Guide to the offline Python workspace: synthetic OCR dataset generation, hyperparameter tuning, exact-span F1 evaluation, and weight export.
 
 <!-- DEVELOPMENT -->
 ## Development
@@ -286,8 +346,8 @@ cargo test -p mathia-app   # the desktop app (builds Tauri)
 
 CI (`.github/workflows/ci.yml`) runs rustfmt, clippy with warnings denied, all Rust tests and
 the headless-Chrome tests. Pushing a `v*` tag runs `release.yml`, which builds the desktop
-bundles for macOS, Windows and Linux into a draft release (signed only when signing secrets
-are configured).
+bundles for macOS, Windows and Linux into a draft release, signs them for in-app updates and
+attaches a `latest.json` manifest (see [Auto-updates](#auto-updates)).
 
 The JavaScript inside compiled documents is tested in headless Chrome (see
 [tests/js/README.md](tests/js/README.md)):

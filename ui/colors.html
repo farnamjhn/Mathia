@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Color Palette</title>
+<meta name="color-scheme" content="light dark">
+<script src="theme.js"></script>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="colors.css">
+</head>
+<body class="colors-window">
+<header class="colors-head">
+  <div>
+    <h1>Color Palette</h1>
+    <p>Colors used in the compiled HTML preview and exports. Changes apply immediately.</p>
+  </div>
+  <div id="mode-toggle" class="segmented-toggle" role="radiogroup" aria-label="Palette mode">
+    <button type="button" role="radio" aria-checked="true" data-mode="light">Light</button>
+    <button type="button" role="radio" aria-checked="false" data-mode="dark">Dark</button>
+  </div>
+</header>
+
+<main class="colors-layout">
+  <section class="color-fields" aria-label="Color fields">
+    <div id="color-fields" class="color-field-list" role="listbox" aria-label="Color fields"></div>
+  </section>
+
+  <section class="color-picker-panel" aria-label="Color picker">
+    <div class="picker-head">
+      <span id="picker-label">Main text</span>
+      <output id="picker-hex">#000000</output>
+    </div>
+    <div id="picker-square" class="picker-square" role="img" aria-label="Saturation and brightness gradient">
+      <span id="picker-thumb" class="picker-thumb"></span>
+    </div>
+    <label class="hue-row">
+      <span class="sr-only">Hue</span>
+      <input id="picker-hue" class="hue-slider" type="range" min="0" max="360" step="1" value="0">
+    </label>
+    <div class="sample-head">Live sample</div>
+    <div id="palette-sample" class="palette-sample">
+      <div class="sample-kicker">MATHIA // STUDY GUIDE</div>
+      <h2 class="sample-title">A theorem in your colors</h2>
+      <p class="sample-body">The quick brown fox jumps over the lazy dog.
+        <span class="sample-muted">Muted supporting text.</span>
+      </p>
+      <div class="sample-card">
+        <span class="sample-badge">Theorem</span>
+        <p class="sample-card-body">For every prime <code class="sample-code">p</code>, the value is
+          <mark class="sample-mark">highlighted</mark>.
+        </p>
+      </div>
+      <div class="sample-secondary">Secondary background</div>
+      <pre class="sample-pre"><code>let colors = "yours";</code></pre>
+    </div>
+  </section>
+</main>
+
+<footer class="colors-foot">
+  <span id="colors-status" class="colors-status" role="status"></span>
+  <button id="colors-export" class="btn" type="button">Export…</button>
+  <button id="colors-import" class="btn" type="button">Import…</button>
+  <button id="colors-reset" class="btn" type="button">Restore defaults</button>
+  <span class="spacer"></span>
+  <button id="colors-close" class="btn primary" type="button">Close</button>
+</footer>
+<script src="colors.js"></script>
+</body>
+</html>

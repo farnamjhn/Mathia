@@ -9,22 +9,55 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod colors;
 mod decision;
 mod dock;
+mod menu;
 mod session;
 mod theme;
+mod update;
 
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
-use math_core::{ConfigFormat, ScopeOverrides, ScoringConfig};
+use math_core::{
+    COLOR_FIELDS, ColorField, ColorScheme, ConfigFormat, ScopeOverrides, ScoringConfig,
+};
 use tauri::{
-    AppHandle, DragDropEvent, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder,
+    AppHandle, DragDropEvent, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder,
     WindowEvent,
 };
 use tauri_plugin_dialog::DialogExt;
 
-use session::{AnalysisView, CompileOptions, Compiled, Session, Source};
+use session::{
+    AnalysisView, BlockEdit, CompileOptions, Compiled, FileSnapshot, LiveEditResult, Session,
+    Source,
+};
+
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct CompileProgress {
+    pub progress: f32,
+    pub stage: String,
+}
+
+/// The current palette plus the metadata the Color Palette window renders.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct ColorSchemeView {
+    pub scheme: ColorScheme,
+    pub fields: &'static [ColorField],
+    pub css: String,
+}
+
+impl ColorSchemeView {
+    fn new(scheme: ColorScheme) -> Self {
+        let css = scheme.document_css();
+        Self {
+            scheme,
+            fields: &COLOR_FIELDS,
+            css,
+        }
+    }
+}
 
 /// Scheme of the preview frame; the frontend builds the URL with
 /// `convertFileSrc(revision, "mathia-preview")`.
@@ -33,12 +66,86 @@ const PREVIEW_SCHEME: &str = "mathia-preview";
 type Shared = Mutex<Session>;
 type SharedDecision = Mutex<decision::Decision>;
 
+/// Whether a document is open, so the native menu can grey out actions that
+/// need one. The menu is rebuilt when recent files change, so this outlives it.
+#[derive(Default)]
+struct MenuState {
+    #[allow(dead_code)] // only read by the macOS native menu
+    document_open: bool,
+    #[allow(dead_code)] // only read by the macOS native menu
+    markdown_open: bool,
+}
+
+type SharedMenuState = Mutex<MenuState>;
+
+fn lock_menu(state: &SharedMenuState) -> MutexGuard<'_, MenuState> {
+    state.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+#[cfg(target_os = "macos")]
+fn apply_menu_state(app: &AppHandle, document_open: bool, markdown_open: bool) {
+    if let Some(menu) = app.menu() {
+        set_menu_item_enabled(&menu, "export_menu", document_open);
+        set_menu_item_enabled(&menu, "preview_toggle", document_open);
+        set_menu_item_enabled(&menu, "live_edit_toggle", document_open);
+        set_menu_item_enabled(&menu, "reload", document_open);
+        set_menu_item_enabled(&menu, "fix_markdown", markdown_open);
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn apply_menu_state(_app: &AppHandle, _document_open: bool, _markdown_open: bool) {}
+
+#[cfg(target_os = "macos")]
+fn set_menu_item_enabled<R: tauri::Runtime>(menu: &tauri::menu::Menu<R>, id: &str, enabled: bool) {
+    if let Ok(items) = menu.items() {
+        set_item_enabled(&items, id, enabled);
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn set_item_enabled<R: tauri::Runtime>(
+    items: &[tauri::menu::MenuItemKind<R>],
+    id: &str,
+    enabled: bool,
+) {
+    for item in items {
+        if item.id() == id {
+            if let Some(menu_item) = item.as_menuitem() {
+                let _ = menu_item.set_enabled(enabled);
+            }
+            return;
+        }
+        if let Some(submenu) = item.as_submenu()
+            && let Ok(children) = submenu.items()
+        {
+            set_item_enabled(&children, id, enabled);
+        }
+    }
+}
+
 fn lock_decision(state: &SharedDecision) -> MutexGuard<'_, decision::Decision> {
     state.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 fn data_dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
     app.path().app_data_dir().map_err(|e| e.to_string())
+}
+
+/// Opens the Color Palette window, or focuses it if it is already open.
+fn show_colors_window(app: &AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("colors") {
+        let _ = window.show();
+        let _ = window.set_focus();
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(app, "colors", WebviewUrl::App("colors.html".into()))
+        .title("Color Palette")
+        .inner_size(900.0, 680.0)
+        .min_inner_size(720.0, 520.0)
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 /// The document waiting in the print window. Kept apart from the session's
@@ -74,6 +181,15 @@ fn save_recent(app: &AppHandle, session: &Session) {
     }
     if let Ok(json) = serde_json::to_string(&paths) {
         let _ = std::fs::write(file, json);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let state = app.state::<SharedMenuState>();
+        let state = lock_menu(&state);
+        let (document_open, markdown_open) = (state.document_open, state.markdown_open);
+        if let Ok(m) = menu::build_app_menu(app, &paths, document_open, markdown_open) {
+            let _ = app.set_menu(m);
+        }
     }
 }
 
@@ -184,6 +300,23 @@ async fn clear_recent(app: AppHandle, state: State<'_, Shared>) -> Result<(), St
     Ok(())
 }
 
+/// Greys out native menu actions that need an open document.
+#[tauri::command]
+fn set_document_state(
+    app: AppHandle,
+    state: State<'_, SharedMenuState>,
+    document_open: bool,
+    markdown_open: bool,
+) -> Result<(), String> {
+    {
+        let mut menu_state = lock_menu(&state);
+        menu_state.document_open = document_open;
+        menu_state.markdown_open = markdown_open;
+    }
+    apply_menu_state(&app, document_open, markdown_open);
+    Ok(())
+}
+
 /// The Markdown or HTML files given on the command line (`mathia-app notes.md`), if any.
 #[tauri::command]
 async fn startup_file(app: AppHandle, state: State<'_, Shared>) -> Result<Vec<String>, String> {
@@ -217,11 +350,66 @@ async fn analyze(state: State<'_, Shared>, source: Source) -> Result<AnalysisVie
 /// Compiles `source` and makes it the preview document.
 #[tauri::command]
 async fn compile(
+    app: AppHandle,
     state: State<'_, Shared>,
     source: Source,
     options: CompileOptions,
 ) -> Result<Compiled, String> {
-    lock(&state).compile_preview(&source, &options)
+    app.emit(
+        "compile-progress",
+        CompileProgress {
+            progress: 0.05,
+            stage: "Preparing compilation…".to_string(),
+        },
+    )
+    .ok();
+
+    let result =
+        lock(&state).compile_preview_with_progress(&source, &options, |progress, stage| {
+            app.emit(
+                "compile-progress",
+                CompileProgress {
+                    progress,
+                    stage: stage.to_string(),
+                },
+            )
+            .ok();
+        });
+
+    if result.is_ok() {
+        app.emit(
+            "compile-progress",
+            CompileProgress {
+                progress: 0.95,
+                stage: "HTML compiled".to_string(),
+            },
+        )
+        .ok();
+    }
+
+    result
+}
+
+/// Persists Live Preview edits to disk and returns refreshed metadata.
+#[tauri::command]
+async fn apply_live_edit(
+    state: State<'_, Shared>,
+    source: Source,
+    edits: Vec<BlockEdit>,
+    options: CompileOptions,
+) -> Result<LiveEditResult, String> {
+    lock(&state).apply_live_edit(&source, edits, &options)
+}
+
+/// Restores source file snapshots (used by Undo/Redo of live edits).
+#[tauri::command]
+async fn write_source_files(
+    state: State<'_, Shared>,
+    source: Source,
+    files: Vec<FileSnapshot>,
+    options: CompileOptions,
+) -> Result<LiveEditResult, String> {
+    lock(&state).write_source_files(&source, files, &options)
 }
 
 /// Compiles `source` and writes it where the user says. Returns the
@@ -233,7 +421,35 @@ async fn export(
     source: Source,
     options: CompileOptions,
 ) -> Result<Option<String>, String> {
-    let (html, _) = lock(&state).compile(&source, &options)?;
+    app.emit(
+        "compile-progress",
+        CompileProgress {
+            progress: 0.05,
+            stage: "Compiling HTML for export…".to_string(),
+        },
+    )
+    .ok();
+
+    let (html, _) = lock(&state).compile_with_progress(&source, &options, |progress, stage| {
+        app.emit(
+            "compile-progress",
+            CompileProgress {
+                progress,
+                stage: stage.to_string(),
+            },
+        )
+        .ok();
+    })?;
+
+    app.emit(
+        "compile-progress",
+        CompileProgress {
+            progress: 1.0,
+            stage: "Complete".to_string(),
+        },
+    )
+    .ok();
+
     let mut dialog = app.dialog().file().add_filter("HTML", &["html"]);
     let default_name = default_stem(&source, options.title.as_deref());
     dialog = dialog.set_file_name(format!("{default_name}.html"));
@@ -450,8 +666,26 @@ async fn source_stamp(state: State<'_, Shared>, source: Source) -> Result<Option
 
 /// Replaces the hand corrections for the open document.
 #[tauri::command]
-async fn set_overrides(state: State<'_, Shared>, overrides: ScopeOverrides) -> Result<(), String> {
-    lock(&state).set_overrides(overrides);
+async fn set_overrides(
+    app: AppHandle,
+    state: State<'_, Shared>,
+    overrides: ScopeOverrides,
+) -> Result<(), String> {
+    let mut session = lock(&state);
+    session.set_overrides(overrides.clone());
+    if session.config().ml_telemetry && !overrides.is_empty() {
+        let Some(content) = session.current_content() else {
+            return Ok(());
+        };
+        if let Ok(dir) = data_dir(&app) {
+            let telemetry_path = dir.join("telemetry.jsonl");
+            let _ = session.record_override_telemetry(&content, &telemetry_path);
+        }
+        let ml_data = std::path::Path::new("ml/data/feedback.jsonl");
+        if ml_data.parent().map(|p| p.is_dir()).unwrap_or(false) {
+            let _ = session.record_override_telemetry(&content, ml_data);
+        }
+    }
     Ok(())
 }
 
@@ -545,7 +779,25 @@ async fn export_folder(
         return Ok(None);
     };
     let out = out.into_path().map_err(|e| e.to_string())?;
-    let written = lock(&state).compile_folder(&dir, &out, &options)?;
+    let written =
+        lock(&state).compile_folder_with_progress(&dir, &out, &options, |progress, stage| {
+            app.emit(
+                "compile-progress",
+                CompileProgress {
+                    progress,
+                    stage: stage.to_string(),
+                },
+            )
+            .ok();
+        })?;
+    app.emit(
+        "compile-progress",
+        CompileProgress {
+            progress: 1.0,
+            stage: "Complete".to_string(),
+        },
+    )
+    .ok();
     Ok(Some((written.len(), display(&out))))
 }
 
@@ -611,6 +863,85 @@ async fn save_config(app: AppHandle, state: State<'_, Shared>) -> Result<Option<
     ConfigFormat::from_path(&dest).map_err(|e| e.to_string())?;
     config.save(&dest).map_err(|e| e.to_string())?;
     Ok(Some(display(&dest)))
+}
+
+#[tauri::command]
+async fn get_color_scheme(state: State<'_, Shared>) -> Result<ColorSchemeView, String> {
+    Ok(ColorSchemeView::new(lock(&state).palette().clone()))
+}
+
+#[tauri::command]
+async fn set_color_scheme(
+    app: AppHandle,
+    state: State<'_, Shared>,
+    scheme: ColorScheme,
+) -> Result<ColorSchemeView, String> {
+    let scheme = scheme.normalized()?;
+    colors::save(&app, &scheme)?;
+    lock(&state).set_palette(scheme.clone());
+    let view = ColorSchemeView::new(scheme);
+    let _ = app.emit("color-scheme-changed", &view);
+    Ok(view)
+}
+
+#[tauri::command]
+async fn reset_color_scheme(
+    app: AppHandle,
+    state: State<'_, Shared>,
+) -> Result<ColorSchemeView, String> {
+    let scheme = ColorScheme::default();
+    colors::clear(&app);
+    lock(&state).set_palette(scheme.clone());
+    let view = ColorSchemeView::new(scheme);
+    let _ = app.emit("color-scheme-changed", &view);
+    Ok(view)
+}
+
+#[tauri::command]
+async fn export_color_scheme(
+    app: AppHandle,
+    state: State<'_, Shared>,
+) -> Result<Option<String>, String> {
+    let scheme = lock(&state).palette().clone();
+    let Some(dest) = app
+        .dialog()
+        .file()
+        .add_filter("Color scheme", &["json"])
+        .set_file_name("mathia-colors.json")
+        .blocking_save_file()
+    else {
+        return Ok(None);
+    };
+    let dest = dest.into_path().map_err(|e| e.to_string())?;
+    scheme.save(&dest)?;
+    Ok(Some(display(&dest)))
+}
+
+#[tauri::command]
+async fn import_color_scheme(
+    app: AppHandle,
+    state: State<'_, Shared>,
+) -> Result<Option<ColorSchemeView>, String> {
+    let Some(picked) = app
+        .dialog()
+        .file()
+        .add_filter("Color scheme", &["json"])
+        .blocking_pick_file()
+    else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    let scheme = ColorScheme::load(&path)?;
+    colors::save(&app, &scheme)?;
+    lock(&state).set_palette(scheme.clone());
+    let view = ColorSchemeView::new(scheme);
+    let _ = app.emit("color-scheme-changed", &view);
+    Ok(Some(view))
+}
+
+#[tauri::command]
+fn open_colors_window(app: AppHandle) -> Result<(), String> {
+    show_colors_window(&app)
 }
 
 /// The decision model's settings; never the key itself.
@@ -722,6 +1053,24 @@ async fn run_decision_model(
     Ok(run)
 }
 
+/// The running app's version (also shown in the About window).
+#[tauri::command]
+fn app_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
+/// Looks for a newer published release; `None` means the app is current.
+#[tauri::command]
+async fn check_for_update(app: AppHandle) -> Result<Option<update::UpdateInfo>, String> {
+    update::check_manual(&app).await
+}
+
+/// Downloads and installs the newest release, then restarts the app.
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    update::install(&app).await
+}
+
 fn main() {
     // A development launch starts from a raw executable, so macOS initially
     // assigns it the generic `exec` icon. Initializing AppKit and replacing
@@ -730,9 +1079,21 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .on_menu_event(|app, event| {
+            let id = event.id().as_ref();
+            if id == "colors" {
+                let _ = show_colors_window(app);
+            } else if let Some(recent_path) = id.strip_prefix("recent:") {
+                let _ = app.emit("menu-open-recent", recent_path);
+            } else {
+                let _ = app.emit("menu-action", id);
+            }
+        })
         .manage(Shared::default())
         .manage(PrintDoc::default())
         .manage(SharedDecision::default())
+        .manage(Mutex::new(MenuState::default()))
         .register_uri_scheme_protocol(PREVIEW_SCHEME, |context, request| {
             let app = context.app_handle();
             let html = if request.uri().path() == PRINT_PATH {
@@ -751,14 +1112,33 @@ fn main() {
         })
         .setup(|app| {
             let saved = load_recent(app.handle());
-            lock(&app.state::<Shared>()).set_recent(saved);
+            lock(&app.state::<Shared>()).set_recent(saved.clone());
             if let Ok(dir) = app.path().app_data_dir() {
                 *lock_decision(&app.state::<SharedDecision>()) = decision::Decision::load(&dir);
             }
-            // Replace the static bundle icon as soon as AppKit is available.
-            // Waiting for `RunEvent::Ready` leaves the light bundle icon visible
-            // while the application is starting in Dark Mode.
+            if let Some(scheme) = colors::load(app.handle()) {
+                lock(&app.state::<Shared>()).set_palette(scheme);
+            }
+            #[cfg(target_os = "macos")]
+            {
+                let state = app.state::<SharedMenuState>();
+                let state = lock_menu(&state);
+                let (document_open, markdown_open) = (state.document_open, state.markdown_open);
+                if let Ok(m) =
+                    menu::build_app_menu(app.handle(), &saved, document_open, markdown_open)
+                {
+                    let _ = app.set_menu(m);
+                }
+            }
+            // Tauri assigns a static raster icon in dev builds, and the bundle
+            // icon is fixed at rest; keep the running tile on the user's icon
+            // style and follow later changes in System Settings.
             dock::refresh(None);
+            dock::spawn_watcher(app.handle().clone());
+            // Dev builds must never replace themselves with a downloaded
+            // release, so the automatic check only runs in release builds.
+            #[cfg(not(debug_assertions))]
+            update::spawn_periodic_check(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -797,6 +1177,8 @@ fn main() {
             startup_file,
             analyze,
             compile,
+            apply_live_edit,
+            write_source_files,
             export,
             export_markdown,
             export_mindmap,
@@ -807,6 +1189,12 @@ fn main() {
             reset_config,
             load_config,
             save_config,
+            get_color_scheme,
+            set_color_scheme,
+            reset_color_scheme,
+            export_color_scheme,
+            import_color_scheme,
+            open_colors_window,
             set_window_theme,
             source_stamp,
             set_overrides,
@@ -816,38 +1204,39 @@ fn main() {
             recent_files,
             open_recent,
             clear_recent,
+            set_document_state,
             get_decision_model,
             set_decision_model,
             test_decision_model,
             run_decision_model,
+            app_version,
+            check_for_update,
+            install_update,
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Mathia")
-        .run(|_app_handle, event| {
-            match event {
-                RunEvent::Ready => {
-                    // In dev builds on macOS, Tauri sets the light bundle icon
-                    // right after `setup` returns (inside `RuntimeRunEvent::Ready`)
-                    // before emitting `RunEvent::Ready`, so apply ours here.
-                    dock::refresh(None);
-                }
-                RunEvent::Resumed => {
-                    dock::sync(None);
-                }
-                #[cfg(target_os = "macos")]
-                RunEvent::Reopen {
-                    has_visible_windows,
-                    ..
-                } => {
-                    if !has_visible_windows
-                        && let Some(window) = _app_handle.get_webview_window("main")
-                    {
-                        let _ = window.show();
-                        let _ = window.set_focus();
-                    }
-                    dock::refresh(None);
-                }
-                _ => {}
+        .run(|_app_handle, event| match event {
+            RunEvent::Ready => {
+                // In dev builds on macOS, Tauri sets its raster icon right
+                // after `setup` returns, before emitting `RunEvent::Ready`, so
+                // apply ours again here.
+                dock::refresh(None);
             }
+            RunEvent::Resumed => {
+                dock::sync(None);
+            }
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen {
+                has_visible_windows,
+                ..
+            } => {
+                if !has_visible_windows && let Some(window) = _app_handle.get_webview_window("main")
+                {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+                dock::refresh(None);
+            }
+            _ => {}
         });
 }

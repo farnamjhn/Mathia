@@ -7,10 +7,12 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use crate::Analysis;
-use crate::classifier::{NodeScore, ScopeOverrides};
+use crate::classifier::ScopeOverrides;
 use crate::error::Result;
+use crate::features::NodeFeatures;
 use crate::html::{self, HtmlOptions};
 use crate::model::{BlockType, Document, EndReason};
+use crate::tagger::{BioTag, TaggedNode};
 
 /// Checks if a file path has an HTML extension.
 pub fn is_html_file(path: impl AsRef<Path>) -> bool {
@@ -445,11 +447,46 @@ pub fn analyze_html_detailed(input: &str) -> Analysis {
     let document = crate::html_import::extract_and_clean_html(input).document;
     let mut analysis = Analysis {
         document,
-        scores: Vec::new(),
+        features: Vec::new(),
+        tags: Vec::new(),
         block_of: Vec::new(),
     };
     reindex(&mut analysis);
     analysis
+}
+
+/// Extracts `<figure>` elements containing `<svg>` (and any standalone `<svg>`
+/// elements) from an existing block HTML fragment so they can be preserved when
+/// the block's prose is edited.
+pub fn extract_figures_html(html: &str) -> String {
+    if !html.contains("<svg") {
+        return String::new();
+    }
+    let dom = crate::dom::Dom::parse(html);
+    let opts = crate::dom::SerializeOptions::default();
+    let figures = dom.find_all(dom.root(), |d, id| {
+        if d.is_tag(id, "figure") {
+            return !d
+                .find_all(id, |dd, cid| dd.element(cid).is_some_and(|e| e.is_svg()))
+                .is_empty();
+        }
+        if d.element(id).is_some_and(|e| e.is_svg()) {
+            let mut p = d.node(id).parent;
+            while let Some(pid) = p {
+                if d.is_tag(pid, "figure") {
+                    return false;
+                }
+                p = d.node(pid).parent;
+            }
+            return true;
+        }
+        false
+    });
+    let mut out = String::new();
+    for id in figures {
+        out.push_str(&dom.serialize(id, &opts));
+    }
+    out
 }
 
 /// Rebuilds the per-block score tables of an HTML analysis. HTML has no source
@@ -463,23 +500,36 @@ pub fn reindex(analysis: &mut Analysis) {
         .map(|block| block.span.end)
         .max()
         .unwrap_or(0);
-    let mut scores = Vec::with_capacity(len);
+    let mut features = Vec::with_capacity(len);
+    let mut tags = Vec::with_capacity(len);
     let mut block_of = vec![0usize; len];
     for (index, block) in document.blocks.iter().enumerate() {
-        let score = NodeScore {
-            features: crate::features::Features::default(),
-            best: (block.kind, block.score),
-            opens: block.kind.is_semantic(),
-            scores: vec![(block.kind, block.score)],
-        };
         for slot in block.span.clone() {
-            while scores.len() < slot {
-                scores.push(score.clone());
+            while features.len() < slot {
+                features.push(NodeFeatures::default());
+                tags.push(TaggedNode {
+                    tag: BioTag::Outside,
+                    confidence: 0.0,
+                });
             }
-            if scores.len() == slot {
-                scores.push(score.clone());
+            let tag = TaggedNode {
+                tag: if block.kind.is_semantic() {
+                    if slot == block.span.start {
+                        BioTag::Begin(block.kind)
+                    } else {
+                        BioTag::Inside(block.kind)
+                    }
+                } else {
+                    BioTag::Outside
+                },
+                confidence: block.score,
+            };
+            if features.len() == slot {
+                features.push(NodeFeatures::default());
+                tags.push(tag.clone());
             } else {
-                scores[slot] = score.clone();
+                features[slot] = NodeFeatures::default();
+                tags[slot] = tag.clone();
             }
             if slot < block_of.len() {
                 block_of[slot] = index;
@@ -487,7 +537,8 @@ pub fn reindex(analysis: &mut Analysis) {
         }
     }
 
-    analysis.scores = scores;
+    analysis.features = features;
+    analysis.tags = tags;
     analysis.block_of = block_of;
 }
 
@@ -504,6 +555,7 @@ pub fn apply_overrides(document: &mut Document, overrides: &ScopeOverrides) {
         return;
     }
 
+    let resolved = overrides.resolve(&document.nodes);
     let blocks = std::mem::take(&mut document.blocks);
     let mut merged = Vec::with_capacity(blocks.len());
     let mut i = 0;
@@ -512,8 +564,8 @@ pub fn apply_overrides(document: &mut Document, overrides: &ScopeOverrides) {
         let start = block.span.start;
         let mut next = i + 1;
         if block.kind != BlockType::Heading {
-            let wanted = overrides.end.get(&start).copied().or_else(|| {
-                overrides
+            let wanted = resolved.end.get(&start).copied().or_else(|| {
+                resolved
                     .delta
                     .get(&start)
                     .map(|delta| (block.span.end as isize + delta).max(start as isize + 1) as usize)
@@ -538,7 +590,7 @@ pub fn apply_overrides(document: &mut Document, overrides: &ScopeOverrides) {
             }
         }
 
-        if overrides.suppressed.contains(&start) {
+        if resolved.suppressed.contains(&start) {
             block.kind = BlockType::Text;
             block.title = "Content".to_string();
             block.heading_level = None;
@@ -547,7 +599,7 @@ pub fn apply_overrides(document: &mut Document, overrides: &ScopeOverrides) {
             block.proves = None;
             block.score = 0.0;
             block.end = EndReason::Structural;
-        } else if let Some(kind) = overrides
+        } else if let Some(kind) = resolved
             .retype
             .get(&start)
             .copied()
@@ -806,7 +858,7 @@ mod tests {
         assert_eq!(analysis.document.blocks[1].kind, BlockType::Theorem);
 
         let mut overrides = corrections();
-        overrides.end.insert(1, 3);
+        overrides.end.insert(1.into(), 3);
         apply_overrides(&mut analysis.document, &overrides);
         reindex(&mut analysis);
 
@@ -829,7 +881,7 @@ mod tests {
         let mut analysis = analyze_html_detailed(&sample());
         let mut overrides = corrections();
         // Ask to swallow everything, including the `h2` that follows.
-        overrides.end.insert(1, 5);
+        overrides.end.insert(1.into(), 5);
         apply_overrides(&mut analysis.document, &overrides);
 
         let theorem = &analysis.document.blocks[1];
@@ -844,10 +896,24 @@ mod tests {
     }
 
     #[test]
+    fn reindex_marks_first_slot_begin_and_the_rest_inside() {
+        let mut analysis = analyze_html_detailed(&sample());
+        let mut overrides = corrections();
+        overrides.end.insert(1.into(), 3);
+        apply_overrides(&mut analysis.document, &overrides);
+        reindex(&mut analysis);
+
+        let theorem = &analysis.document.blocks[1];
+        assert_eq!(theorem.span, 1..3);
+        assert_eq!(analysis.tags[1].tag, BioTag::Begin(BlockType::Theorem));
+        assert_eq!(analysis.tags[2].tag, BioTag::Inside(BlockType::Theorem));
+    }
+
+    #[test]
     fn html_suppressed_block_becomes_text() {
         let mut analysis = analyze_html_detailed(&sample());
         let mut overrides = corrections();
-        overrides.suppressed.insert(1);
+        overrides.suppressed.insert(1.into());
         apply_overrides(&mut analysis.document, &overrides);
 
         let block = &analysis.document.blocks[1];
@@ -859,7 +925,7 @@ mod tests {
     fn html_retype_changes_the_block_kind() {
         let mut analysis = analyze_html_detailed(&sample());
         let mut overrides = corrections();
-        overrides.retype.insert(2, BlockType::Definition);
+        overrides.retype.insert(2.into(), BlockType::Definition);
         apply_overrides(&mut analysis.document, &overrides);
 
         let block = &analysis.document.blocks[2];
@@ -871,11 +937,11 @@ mod tests {
     fn html_merged_analysis_explains_without_panicking() {
         let mut analysis = analyze_html_detailed(&sample());
         let mut overrides = corrections();
-        overrides.end.insert(1, 3);
+        overrides.end.insert(1.into(), 3);
         apply_overrides(&mut analysis.document, &overrides);
         reindex(&mut analysis);
 
-        let text = analysis.explain(0.5);
+        let text = analysis.explain();
         assert!(text.contains("ended by override"));
     }
 }

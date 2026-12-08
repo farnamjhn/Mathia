@@ -6,7 +6,7 @@ members = ["crates/math-core", "crates/math-judge", "crates/mathia-cli", "src-ta
 default-members = ["crates/math-core", "crates/math-judge", "crates/mathia-cli"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.3.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 authors = ["Mathia contributors"]

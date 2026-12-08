@@ -41,7 +41,7 @@ pub mod jev;
 pub const PROTOCOL_VERSION: u32 = 1;
 
 /// How many nodes of context are sent on each side of a block.
-const CONTEXT_NODES: usize = 2;
+const CONTEXT_NODES: usize = 3;
 
 /// A node's prose with every formula back inside `$…$` / `$$…$$`.
 /// (`Node::flat` splices the LaTeX in as ` latex `, in order.)
@@ -826,7 +826,11 @@ mod tests {
 
     #[test]
     fn cache_answers_repeat_runs_without_the_model() {
-        let config = ScoringConfig::default();
+        let config = ScoringConfig {
+            tagger: math_core::TaggerModel::Crf,
+            ml_confidence_threshold: 1e9,
+            ..ScoringConfig::default()
+        };
         let judge = CachedJudge::new(Counting(Mutex::new(0)), "test-1");
         let (first, overrides, log) =
             analyze_with_judge_detailed(SAMPLE, &config, &judge, 8, ScopeOverrides::default());
@@ -919,7 +923,11 @@ mod tests {
         )
         .unwrap();
         let judge = CommandJudge::new("/bin/sh", vec![script.display().to_string()], "sh-1");
-        let config = ScoringConfig::default();
+        let config = ScoringConfig {
+            tagger: math_core::TaggerModel::Crf,
+            ml_confidence_threshold: 1e9,
+            ..ScoringConfig::default()
+        };
         let doc = math_core::analyze_with_judge(
             "Theorem 1. A.\n\nNote: this is just prose.",
             &config,
@@ -937,6 +945,8 @@ mod tests {
 
         // A program that cannot run leaves the heuristic result alone.
         let broken = CommandJudge::new(dir.join("missing"), Vec::new(), "none");
+        // Force the (high-confidence) theorem to be reviewed so the missing
+        // command is actually invoked and its error recorded.
         let doc = math_core::analyze_with_judge("Theorem 1. A.", &config, &broken, 4);
         assert_eq!(doc.blocks[0].kind, BlockType::Theorem);
         assert_eq!(broken.errors().len(), 1);

@@ -11,12 +11,137 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<nav id="win-menubar" class="win-menubar" role="menubar" aria-label="Application menu">
+  <div class="menubar-item">
+    <button type="button" class="menubar-btn" id="win-menu-file-btn" aria-haspopup="true" aria-expanded="false">File</button>
+    <div class="menubar-dropdown" id="win-menu-file" hidden>
+      <button type="button" class="menu-action" data-action="open">
+        <span>Open…</span>
+        <span class="menu-shortcut">Ctrl+O</span>
+      </button>
+      <div class="menubar-submenu-parent" id="win-recent-parent">
+        <button type="button" class="menu-action submenu-trigger" id="win-recent-trigger">
+          <span>Open Recent</span>
+          <span class="menu-caret">›</span>
+        </button>
+        <div class="menubar-dropdown menubar-submenu" id="win-recent-menu" hidden>
+          <div class="menu-empty" id="win-recent-empty">No Recent Files</div>
+          <div class="menu-divider" id="win-recent-divider" hidden></div>
+          <button type="button" class="menu-action" id="win-recent-clear" data-action="clear_recent" hidden>
+            <span>Clear Recent</span>
+          </button>
+        </div>
+      </div>
+      <div class="menu-divider"></div>
+      <button type="button" class="menu-action" data-action="home" id="win-menu-home" disabled>
+        <span>Back to Home</span>
+      </button>
+      <button type="button" class="menu-action" data-action="reload" id="win-menu-reload" disabled>
+        <span>Compile Again</span>
+        <span class="menu-shortcut">Ctrl+R</span>
+      </button>
+      <div class="menu-divider"></div>
+      <button type="button" class="menu-action" data-action="export_menu" id="win-menu-export" disabled>
+        <span>Export as…</span>
+        <span class="menu-shortcut">Ctrl+E</span>
+      </button>
+      <div class="menu-divider"></div>
+      <button type="button" class="menu-action" data-action="close_window">
+        <span>Exit</span>
+        <span class="menu-shortcut">Alt+F4</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="menubar-item">
+    <button type="button" class="menubar-btn" id="win-menu-edit-btn" aria-haspopup="true" aria-expanded="false">Edit</button>
+    <div class="menubar-dropdown" id="win-menu-edit" hidden>
+      <button type="button" class="menu-action" data-action="undo" id="win-menu-undo" disabled>
+        <span>Undo</span>
+        <span class="menu-shortcut">Ctrl+Z</span>
+      </button>
+      <button type="button" class="menu-action" data-action="redo" id="win-menu-redo" disabled>
+        <span>Redo</span>
+        <span class="menu-shortcut">Ctrl+Y</span>
+      </button>
+      <div class="menu-divider"></div>
+      <button type="button" class="menu-action" data-action="fix_markdown" id="win-menu-fix-markdown" disabled>
+        <span>Fix Markdown…</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="menubar-item">
+    <button type="button" class="menubar-btn" id="win-menu-view-btn" aria-haspopup="true" aria-expanded="false">View</button>
+    <div class="menubar-dropdown" id="win-menu-view" hidden>
+      <button type="button" class="menu-action" data-action="preview_toggle" id="win-menu-preview" disabled>
+        <span>Toggle Preview</span>
+      </button>
+      <button type="button" class="menu-action menu-toggle" data-action="live_edit_toggle" id="win-menu-live-edit" disabled>
+        <span class="menu-check" aria-hidden="true" style="visibility: hidden;">✓</span>
+        <span>Edit in Live Preview</span>
+        <span class="menu-shortcut">Ctrl+Shift+E</span>
+      </button>
+      <button type="button" class="menu-action" data-action="theme_toggle">
+        <span>Toggle Color Theme</span>
+      </button>
+      <div class="menu-divider"></div>
+      <button type="button" class="menu-action" data-action="colors">
+        <span>Color Palette…</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="menubar-item">
+    <button type="button" class="menubar-btn" id="win-menu-tools-btn" aria-haspopup="true" aria-expanded="false">Tools</button>
+    <div class="menubar-dropdown" id="win-menu-tools" hidden>
+      <button type="button" class="menu-action" data-action="guide">
+        <span>Transcription Prompt…</span>
+      </button>
+      <div class="menu-divider"></div>
+      <button type="button" class="menu-action" data-action="decision_run" id="win-menu-decision-run" disabled>
+        <span>Review Blocks with Model</span>
+      </button>
+      <button type="button" class="menu-action" data-action="decision">
+        <span>Decision Model…</span>
+      </button>
+      <button type="button" class="menu-action" data-action="scoring">
+        <span>Settings…</span>
+      </button>
+      <div class="menu-divider"></div>
+      <button type="button" class="menu-action menu-toggle" data-action="toggle_render_math" id="win-menu-render-math">
+        <span class="menu-check" aria-hidden="true">✓</span>
+        <span>Render Formulas</span>
+      </button>
+      <button type="button" class="menu-action menu-toggle" data-action="toggle_ai" id="win-menu-ai">
+        <span class="menu-check" aria-hidden="true" style="visibility: hidden;">✓</span>
+        <span>Add AI Study Tools</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="menubar-item">
+    <button type="button" class="menubar-btn" id="win-menu-help-btn" aria-haspopup="true" aria-expanded="false">Help</button>
+    <div class="menubar-dropdown" id="win-menu-help" hidden>
+      <button type="button" class="menu-action" data-action="about">
+        <span>About Mathia</span>
+      </button>
+      <button type="button" class="menu-action" data-action="check_update">
+        <span>Check for Updates…</span>
+      </button>
+      <button type="button" class="menu-action" data-action="guide">
+        <span>Prompt Guide</span>
+      </button>
+    </div>
+  </div>
+</nav>
+
 <header class="bar" role="toolbar" aria-label="Application toolbar">
   <div class="bar-group" role="group" aria-label="Document info">
-    <span class="brand" aria-hidden="true">
+    <button id="home" class="brand" type="button" aria-label="Back to home" title="Back to home" disabled>
       <img class="if-light" src="assets/mathia-light.png" width="28" height="28" alt="">
       <img class="if-dark" src="assets/mathia-dark.png" width="28" height="28" alt="">
-    </span>
+    </button>
     <span id="doc-name" class="doc-name" dir="auto">Mathia</span>
     <button id="reload" class="icon-btn" type="button" aria-label="Compile again" title="Compile again (⌘R / Ctrl+R)" disabled>
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -28,9 +153,8 @@
 
   <span class="bar-space"></span>
 
-  <div class="bar-group" role="group" aria-label="Document files">
-    <button id="open" class="btn" type="button" title="Open a Markdown or HTML file (⌘O / Ctrl+O)">Open…</button>
-    <button id="open-multi" class="btn" type="button" title="Import multiple Markdown files and compile them together">Combine…</button>
+  <div class="bar-group bar-group-integrated" role="group" aria-label="Document files">
+    <button id="open" class="btn" type="button" title="Open one file, or select several to merge them (⌘O / Ctrl+O)">Open…</button>
     <div class="menu-wrap" id="recent-wrap" hidden>
       <button id="recent-button" class="btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="recent-menu">
         Recent
@@ -40,9 +164,9 @@
     </div>
   </div>
 
-  <span class="bar-separator" role="separator" aria-orientation="vertical"></span>
+  <span class="bar-separator bar-separator-integrated" role="separator" aria-orientation="vertical"></span>
 
-  <div class="bar-group" role="group" aria-label="History">
+  <div class="bar-group bar-group-integrated" role="group" aria-label="History">
     <button id="undo" class="icon-btn" type="button" aria-label="Undo" title="Undo (⌘Z / Ctrl+Z)" disabled>
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M9 14 4 9l5-5"/>
@@ -57,9 +181,9 @@
     </button>
   </div>
 
-  <span class="bar-separator" role="separator" aria-orientation="vertical"></span>
+  <span class="bar-separator bar-separator-integrated" role="separator" aria-orientation="vertical"></span>
 
-  <div class="bar-group" role="group" aria-label="Tools and options">
+  <div class="bar-group bar-group-integrated" role="group" aria-label="Tools and options">
     <button id="guide" class="btn" type="button" title="The prompt that makes a vision model transcribe pages the way Mathia reads them">Transcription prompt</button>
 
     <div class="menu-wrap">
@@ -86,7 +210,7 @@
         <button id="fix-markdown" class="menu-item" type="button" disabled>Fix Markdown…
           <span class="option-hint">Saves a repaired copy: formulas that lost their $ $, \( \) delimiters, unbalanced $ and spaced-out bold markers.</span>
         </button>
-        <button id="scoring" class="menu-item" type="button">Detection settings…</button>
+        <button id="scoring" class="menu-item" type="button">Settings…</button>
         <button id="decision" class="menu-item" type="button">Decision model…
           <span class="option-hint">The API key and address of a model that double-checks the blocks.</span>
         </button>
@@ -97,9 +221,15 @@
     </div>
   </div>
 
-  <span class="bar-separator" role="separator" aria-orientation="vertical"></span>
+  <span class="bar-separator bar-separator-integrated" role="separator" aria-orientation="vertical"></span>
 
   <div class="bar-group" role="group" aria-label="View and display">
+    <button id="edit-toggle" class="icon-btn" type="button" aria-pressed="false" aria-label="Edit in Live Preview" title="Edit in Live Preview (⌘⇧E / Ctrl+Shift+E)" disabled>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 20h9"/>
+        <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+      </svg>
+    </button>
     <button id="preview-toggle" class="icon-btn" type="button" aria-controls="preview" aria-expanded="true" aria-label="Preview" title="Hide the preview" disabled>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <rect x="3" y="4" width="18" height="16" rx="2"/>
@@ -123,26 +253,31 @@
     </button>
   </div>
 
-  <span class="bar-separator" role="separator" aria-orientation="vertical"></span>
+  <span class="bar-separator bar-separator-integrated" role="separator" aria-orientation="vertical"></span>
 
-  <div class="bar-group" role="group" aria-label="Export">
-    <div class="menu-wrap split">
-      <button id="export" class="btn primary split-main" type="button" title="Save this document as one HTML file (⌘E / Ctrl+E)" disabled>Export…</button>
-      <button id="export-more" class="btn primary split-more" type="button" aria-label="More ways to export" aria-haspopup="true" aria-expanded="false" aria-controls="export-menu">
+  <div class="bar-group bar-group-integrated" role="group" aria-label="Export">
+    <div class="menu-wrap">
+      <button id="export" class="btn primary" type="button" title="Export this document (⌘E / Ctrl+E)" aria-haspopup="true" aria-expanded="false" aria-controls="export-menu" disabled>
+        Export as…
         <svg class="caret" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5"/></svg>
       </button>
       <div id="export-menu" class="menu menu-end" hidden>
-        <button id="export-markdown" class="menu-item" type="button">
-          Export as Markdown…
-          <span class="option-hint">The compiled document as Markdown, with every block labelled.</span>
-        </button>
         <button id="export-folder" class="menu-item" type="button">
           Export every file in a folder…
           <span class="option-hint">Each Markdown file becomes its own HTML file.</span>
         </button>
+        <hr>
+        <button id="export-markdown" class="menu-item" type="button">
+          Export as Markdown…
+          <span class="option-hint">The compiled document as Markdown, with every block labelled.</span>
+        </button>
         <button id="export-pdf" class="menu-item" type="button">
           Export as PDF…
           <span class="option-hint">Opens the print dialog; choose “Save as PDF”. (⌘P / Ctrl+P)</span>
+        </button>
+        <button id="export-html" class="menu-item" type="button">
+          Export as HTML…
+          <span class="option-hint">One standalone HTML file with the compiled document.</span>
         </button>
       </div>
     </div>
@@ -208,6 +343,21 @@
   </section>
 
   <section id="empty" class="welcome" aria-labelledby="welcome-title">
+    <svg class="deco deco-star deco-a spin" viewBox="0 0 32 32" aria-hidden="true">
+      <path d="M16 2 L17.5 14.5 L30 16 L17.5 17.5 L16 30 L14.5 17.5 L2 16 L14.5 14.5 Z" fill="#E5E5E5" stroke="#111111" stroke-width="1.5"/>
+    </svg>
+    <svg class="deco deco-blob deco-b" viewBox="0 0 80 80" aria-hidden="true">
+      <path d="M40 5 C55 5,75 20,75 40 C75 60,60 75,40 75 C20 75,5 60,5 40 C5 20,25 5,40 5Z" fill="#E5E5E5" stroke="#111111" stroke-width="2"/>
+    </svg>
+    <svg class="deco deco-star deco-c" viewBox="0 0 32 32" aria-hidden="true">
+      <path d="M16 2 L17.5 14.5 L30 16 L17.5 17.5 L16 30 L14.5 17.5 L2 16 L14.5 14.5 Z" fill="#E5E5E5" stroke="#111111" stroke-width="1.5"/>
+    </svg>
+    <svg class="deco deco-blob deco-d" viewBox="0 0 80 80" aria-hidden="true">
+      <path d="M40 5 C55 5,75 20,75 40 C75 60,60 75,40 75 C20 75,5 60,5 40 C5 20,25 5,40 5Z" fill="#E5E5E5" stroke="#111111" stroke-width="2"/>
+    </svg>
+    <svg class="deco deco-star deco-e" viewBox="0 0 32 32" aria-hidden="true">
+      <path d="M16 2 L17.5 14.5 L30 16 L17.5 17.5 L16 30 L14.5 17.5 L2 16 L14.5 14.5 Z" fill="#E5E5E5" stroke="#111111" stroke-width="1.5"/>
+    </svg>
     <div class="welcome-inner">
       <div class="welcome-logo" aria-hidden="true">
         <img class="if-light" src="assets/mathia-light.png" width="72" height="72" alt="">
@@ -233,10 +383,9 @@
         </li>
         <li>
           <h2>Open the Markdown or HTML</h2>
-          <p>Choose the file, or drop it anywhere on this window.</p>
+          <p>Choose one file, select several to merge them in order, or drop them anywhere on this window.</p>
           <div class="actions">
-            <button id="open-welcome" class="btn primary" type="button">Open a Markdown or HTML file…</button>
-            <button id="open-multi-welcome" class="btn" type="button">Combine multiple Markdown files…</button>
+            <button id="open-welcome" class="btn primary" type="button">Open files…</button>
           </div>
         </li>
         <li>
@@ -295,6 +444,7 @@ MATH (the rule that breaks most often)
 - Inside math always use Latin digits (0-9). In running Persian text keep the digits as printed (۱۲۳ stays ۱۲۳).
 - Arrows and symbols drawn between phrases are math as well: $\Rightarrow$, $\leftarrow$, $\therefore$.
 - Every $ you open is closed in the same paragraph. A literal dollar sign is written \$.
+- MAKE SURE TO ALWAYS INCLUDE THE PROOFS.
 
 HEADINGS
 - Use #, ## or ### following the visual hierarchy of the page. Keep section numbers in the heading text. Do not also make the heading bold.
@@ -384,6 +534,7 @@ MATH (the rule that breaks most often)
 - Inside math always use Latin digits (0-9). In running Persian text keep the digits as printed (۱۲۳ stays ۱۲۳).
 - Arrows and symbols drawn between phrases are math as well: $\Rightarrow$, $\leftarrow$, $\therefore$.
 - Every $ you open is closed in the same paragraph. A literal dollar sign is written \$.
+- MAKE SURE TO ALWAYS INCLUDE THE PROOFS.
 
 HEADINGS &amp; THEOREM-LIKE BLOCKS
 - Use #, ##, or ### following the visual hierarchy of the page. Keep section numbers in the heading text. Do not also make the heading bold.
@@ -414,38 +565,115 @@ BEFORE YOU ANSWER, CHECK
 
 <dialog id="config-dialog" class="dialog config" aria-labelledby="config-title">
   <header class="dialog-head">
-    <h2 id="config-title">Detection settings</h2>
-    <p>How Mathia decides what is a block. Applies to the open document and to exports. Save…
-      writes a file you can also use with <code>mathia --config</code>.</p>
+    <div class="config-head-row">
+      <h2 id="config-title">Settings</h2>
+      <div class="config-search" role="search">
+        <input id="cfg-search" class="config-search-input" type="search" placeholder="Search settings…"
+          aria-label="Search settings" autocomplete="off" spellcheck="false">
+        <button id="cfg-search-btn" class="btn small" type="button" aria-label="Search settings"
+          title="Search settings">Search</button>
+        <div id="cfg-search-results" class="config-search-results" role="listbox"
+          aria-label="Matching settings" hidden></div>
+      </div>
+    </div>
+    <p>How Mathia decides what is a block and how it looks. Applies to the open document and to
+      exports. Save… writes a file you can also use with <code>mathia --config</code>.</p>
+    <div id="cfg-tabs" class="config-tabs views" role="tablist" aria-label="Settings categories">
+      <button id="cfg-tab-detection" type="button" role="tab" aria-selected="true"
+        aria-controls="cfg-panel-detection" data-tab="detection">Block detection</button>
+      <button id="cfg-tab-appearance" type="button" role="tab" aria-selected="false"
+        aria-controls="cfg-panel-appearance" data-tab="appearance">Appearance</button>
+    </div>
   </header>
   <form id="config-form" class="config-form" method="dialog">
-    <fieldset>
-      <legend>Method</legend>
-      <label>Score with
-        <select id="cfg-scorer">
-          <option value="linear">Weighted sum</option>
-          <option value="tree">Decision tree</option>
-        </select>
-      </label>
-      <label>Threshold <input id="cfg-threshold" type="number" min="0" max="1" step="0.01" required>
-        <span class="hint">Raise it to detect fewer blocks, lower it to detect more.</span></label>
-    </fieldset>
-    <fieldset>
-      <legend>Weights <span class="hint">(weighted sum only, except after_statement)</span></legend>
-      <div id="cfg-weights" class="config-grid"></div>
-    </fieldset>
-    <fieldset>
-      <legend>Scope limits <span class="hint">(nodes)</span></legend>
-      <div id="cfg-scope" class="config-grid"></div>
-    </fieldset>
-    <fieldset>
-      <legend>Keywords <span class="hint">(comma-separated)</span></legend>
-      <div id="cfg-keywords" class="config-list"></div>
-    </fieldset>
-    <fieldset>
-      <legend>Cues <span class="hint">(one per line)</span></legend>
-      <div id="cfg-cues" class="config-cues"></div>
-    </fieldset>
+    <div id="cfg-panel-detection" class="config-tabpanel config-detection" role="tabpanel"
+      aria-labelledby="cfg-tab-detection" data-tabpanel="detection">
+      <nav id="cfg-subnav" class="config-subnav" role="tablist" aria-orientation="vertical"
+        aria-label="Block detection settings">
+        <button id="cfg-place-tab-method" type="button" role="tab" aria-selected="true"
+          aria-controls="cfg-place-method" data-place="method">Method</button>
+        <button id="cfg-place-tab-scope" type="button" role="tab" aria-selected="false"
+          aria-controls="cfg-place-scope" data-place="scope">Scope limits</button>
+        <button id="cfg-place-tab-weights" type="button" role="tab" aria-selected="false"
+          aria-controls="cfg-place-weights" data-place="weights">Weights</button>
+        <button id="cfg-place-tab-keywords" type="button" role="tab" aria-selected="false"
+          aria-controls="cfg-place-keywords" data-place="keywords">Keywords</button>
+        <button id="cfg-place-tab-cues" type="button" role="tab" aria-selected="false"
+          aria-controls="cfg-place-cues" data-place="cues">Cues</button>
+      </nav>
+      <div id="cfg-places" class="config-places">
+        <section id="cfg-place-method" class="config-place" role="tabpanel"
+          aria-labelledby="cfg-place-tab-method" data-place="method">
+          <h3 class="config-section-title">Method</h3>
+          <div class="config-row">
+            <span class="config-row-label" id="cfg-tagger-label">Detection model</span>
+            <div class="config-row-control">
+              <div id="cfg-tagger" class="segmented-toggle" role="radiogroup" aria-labelledby="cfg-tagger-label">
+                <button type="button" role="radio" aria-checked="true" data-value="crf">CRF model</button>
+                <button type="button" role="radio" aria-checked="false" data-value="weighted_sum">Linear weighted sum</button>
+              </div>
+              <span class="hint">CRF learns boundaries from training data; the weighted sum scores each node from configurable feature weights.</span>
+            </div>
+          </div>
+        </section>
+
+        <section id="cfg-place-scope" class="config-place" role="tabpanel"
+          aria-labelledby="cfg-place-tab-scope" data-place="scope" hidden>
+          <h3 class="config-section-title">Scope limits <span class="hint">(nodes)</span></h3>
+          <div id="cfg-scope" class="config-grid"></div>
+        </section>
+
+        <section id="cfg-place-weights" class="config-place" role="tabpanel"
+          aria-labelledby="cfg-place-tab-weights" data-place="weights" hidden>
+          <h3 class="config-section-title">Weights <span class="hint">(weighted sum only)</span></h3>
+          <div class="config-row config-row-threshold">
+            <label class="config-row-label" for="cfg-threshold">Threshold</label>
+            <div class="config-row-control">
+              <input id="cfg-threshold" type="number" min="0" max="1" step="0.01" required>
+              <span class="hint">Raise it to detect fewer blocks, lower it to detect more.</span>
+            </div>
+          </div>
+          <div id="cfg-weights" class="config-grid"></div>
+        </section>
+
+        <section id="cfg-place-keywords" class="config-place" role="tabpanel"
+          aria-labelledby="cfg-place-tab-keywords" data-place="keywords" hidden>
+          <h3 class="config-section-title">Keywords <span class="hint">(comma-separated)</span></h3>
+          <div id="cfg-keywords" class="config-list"></div>
+        </section>
+
+        <section id="cfg-place-cues" class="config-place" role="tabpanel"
+          aria-labelledby="cfg-place-tab-cues" data-place="cues" hidden>
+          <h3 class="config-section-title">Cues <span class="hint">(one per line)</span></h3>
+          <div id="cfg-cues" class="config-cues"></div>
+        </section>
+      </div>
+    </div>
+
+    <div id="cfg-panel-appearance" class="config-tabpanel" role="tabpanel"
+      aria-labelledby="cfg-tab-appearance" data-tabpanel="appearance" hidden>
+      <section class="config-place" data-place="appearance">
+        <h3 class="config-section-title">Color palette</h3>
+        <p class="hint">Colors used in the compiled HTML preview and exports. Changes apply immediately.</p>
+        <div class="config-row">
+          <span class="config-row-label">Light</span>
+          <div id="cfg-colors-light" class="color-summary"></div>
+        </div>
+        <div class="config-row">
+          <span class="config-row-label">Dark</span>
+          <div id="cfg-colors-dark" class="color-summary"></div>
+        </div>
+        <div class="config-row">
+          <span class="config-row-label">Scheme</span>
+          <div class="config-row-control color-actions">
+            <button id="cfg-colors-edit" class="btn small" type="button">Edit colors…</button>
+            <button id="cfg-colors-export" class="btn small" type="button">Export…</button>
+            <button id="cfg-colors-import" class="btn small" type="button">Import…</button>
+            <button id="cfg-colors-reset" class="btn small" type="button">Restore defaults</button>
+          </div>
+        </div>
+      </section>
+    </div>
   </form>
   <p id="config-error" class="config-error" role="alert" hidden></p>
   <footer class="dialog-actions">
@@ -495,9 +723,48 @@ BEFORE YOU ANSWER, CHECK
   </footer>
 </dialog>
 
+<dialog id="about-dialog" class="dialog about-dialog" aria-labelledby="about-title">
+  <header class="dialog-head" style="text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px;">
+    <div class="welcome-logo" aria-hidden="true" style="margin-bottom: 4px;">
+      <img class="if-light" src="assets/mathia-light.png" width="48" height="48" alt="">
+      <img class="if-dark" src="assets/mathia-dark.png" width="48" height="48" alt="">
+    </div>
+    <h2 id="about-title" style="font-family: var(--font-serif); font-size: 20px;">Mathia</h2>
+    <p style="font-size: 13px; color: var(--muted);">Accessible Mathematics Reader and Compiler</p>
+  </header>
+  <div style="padding: 16px 20px; font-size: 13px; color: var(--text); line-height: 1.5; text-align: center;">
+    <p id="about-version">Version …</p>
+    <p style="margin-top: 8px; color: var(--muted);">Reads, structures, and compiles mathematical documents into accessible, responsive textbooks.</p>
+  </div>
+  <footer class="dialog-actions" style="justify-content: center;">
+    <button id="about-close" class="btn primary" type="button">Close</button>
+  </footer>
+</dialog>
+
+<dialog id="update-dialog" class="dialog narrow" aria-labelledby="update-title">
+  <header class="dialog-head">
+    <h2 id="update-title">Update available</h2>
+    <p id="update-summary"></p>
+  </header>
+  <div class="update-body">
+    <p id="update-notes" class="update-notes" hidden></p>
+    <div id="update-progress-wrap" class="update-progress" hidden>
+      <div id="update-progress-track" class="update-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-labelledby="update-progress-text">
+        <div id="update-progress-fill" class="update-progress-fill"></div>
+      </div>
+      <p id="update-progress-text" class="update-progress-text"></p>
+    </div>
+    <p id="update-error" class="config-error" role="alert" hidden></p>
+  </div>
+  <footer class="dialog-actions">
+    <button id="update-later" class="btn" type="button">Later</button>
+    <button id="update-install" class="btn primary" type="button">Install and Restart</button>
+  </footer>
+</dialog>
+
 <dialog id="order-dialog" class="dialog order-dialog" aria-labelledby="order-title">
   <header class="dialog-head">
-    <h2 id="order-title">Combine Markdown files</h2>
+    <h2 id="order-title">Merge files</h2>
     <p>Choose the order of the files to compile into a single document. Drag or use the arrows to reorder.</p>
   </header>
   <div class="order-body">
@@ -519,6 +786,29 @@ BEFORE YOU ANSWER, CHECK
     <button id="order-compile" class="btn primary" type="button">Compile</button>
   </footer>
 </dialog>
+
+<section id="loading-screen" class="loading-screen" aria-live="polite" aria-label="Compiling document" hidden>
+  <div class="loading-card">
+    <svg class="deco deco-star loading-deco spin" viewBox="0 0 32 32" aria-hidden="true">
+      <path d="M16 2 L17.5 14.5 L30 16 L17.5 17.5 L16 30 L14.5 17.5 L2 16 L14.5 14.5 Z" fill="#E5E5E5" stroke="#111111" stroke-width="1.5"/>
+    </svg>
+    <div class="loading-logo" aria-hidden="true">
+      <img class="if-light" src="assets/mathia-light.png" width="60" height="60" alt="">
+      <img class="if-dark" src="assets/mathia-dark.png" width="60" height="60" alt="">
+    </div>
+    <h2 id="loading-title" class="loading-title">Compiling HTML…</h2>
+    <p id="loading-desc" class="loading-desc">Parsing markdown and rendering mathematics</p>
+    <div class="loading-progress-wrap">
+      <div class="loading-progress-track" role="progressbar" id="loading-bar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div id="loading-fill" class="loading-progress-fill"></div>
+      </div>
+      <div class="loading-progress-meta">
+        <span id="loading-stage" class="loading-stage">Reading document…</span>
+        <span id="loading-percent" class="loading-percent">0%</span>
+      </div>
+    </div>
+  </div>
+</section>
 
 <div id="drop" class="drop" hidden>Drop the Markdown or HTML file to open it</div>
 <script src="main.js"></script>

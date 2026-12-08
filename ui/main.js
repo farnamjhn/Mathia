@@ -5,6 +5,20 @@
 (function () {
   "use strict";
 
+  const isMac = !window.location.search.includes("platform=windows") && (
+    (typeof navigator !== "undefined" && (
+      (navigator.userAgent && navigator.userAgent.includes("Mac")) ||
+      (navigator.platform && navigator.platform.startsWith("Mac"))
+    ))
+  );
+  if (isMac) {
+    document.body.classList.add("platform-mac");
+    document.body.classList.remove("platform-windows");
+  } else {
+    document.body.classList.add("platform-windows");
+    document.body.classList.remove("platform-mac");
+  }
+
   const { invoke, convertFileSrc } = window.__TAURI__.core;
   const { listen } = window.__TAURI__.event;
 
@@ -15,14 +29,13 @@
 
   const $ = (id) => document.getElementById(id);
   const el = {
-    open: $("open"), reload: $("reload"), export: $("export"),
+    home: $("home"), open: $("open"), reload: $("reload"), export: $("export"),
     undo: $("undo"), redo: $("redo"),
     ai: $("ai"), math: $("render-math"), showText: $("show-text"),
     status: $("status"), blocks: $("blocks"), panes: $("panes"),
-    preview: $("preview"), previewToggle: $("preview-toggle"),
+    preview: $("preview"), previewToggle: $("preview-toggle"), editToggle: $("edit-toggle"),
     frame: $("frame"), empty: $("empty"), inspector: $("inspector"),
     docName: $("doc-name"), openWelcome: $("open-welcome"),
-    openMulti: $("open-multi"), openMultiWelcome: $("open-multi-welcome"),
     orderDialog: $("order-dialog"), orderTitle: $("order-title"),
     orderAdd: $("order-add"), orderClear: $("order-clear"),
     orderCount: $("order-count"), orderList: $("order-list"),
@@ -32,7 +45,7 @@
     typeFilter: $("block-type"),
     countAll: $("count-all"), countUnsure: $("count-unsure"), countChanged: $("count-changed"),
     optionsButton: $("options-button"), optionsMenu: $("options-menu"),
-    exportMore: $("export-more"), exportMenu: $("export-menu"),
+    exportMenu: $("export-menu"),
     detailClose: $("detail-close"), detailNote: $("detail-note"), fixLength: $("fix-length"),
     drop: $("drop"), detail: $("detail"), detailTitle: $("detail-title"),
     detailFacts: $("detail-facts"), detailScores: $("detail-scores"),
@@ -47,24 +60,47 @@
     copyPrompt: $("copy-prompt"), copyPromptEmpty: $("copy-prompt-empty"),
     exportFolder: $("export-folder"),
     exportMarkdown: $("export-markdown"),
+    exportHtml: $("export-html"),
     fixMarkdown: $("fix-markdown"),
     exportPdf: $("export-pdf"),
     recent: $("recent"), recentList: $("recent-list"), recentClear: $("recent-clear"),
     recentWrap: $("recent-wrap"), recentButton: $("recent-button"), recentMenu: $("recent-menu"),
+    winMenubar: $("win-menubar"),
+    aboutDialog: $("about-dialog"), aboutClose: $("about-close"),
+    aboutVersion: $("about-version"),
+    updateDialog: $("update-dialog"), updateTitle: $("update-title"),
+    updateSummary: $("update-summary"), updateNotes: $("update-notes"),
+    updateProgressWrap: $("update-progress-wrap"),
+    updateProgressTrack: $("update-progress-track"),
+    updateProgressFill: $("update-progress-fill"),
+    updateProgressText: $("update-progress-text"),
+    updateError: $("update-error"),
+    updateLater: $("update-later"), updateInstall: $("update-install"),
+    winRecentMenu: $("win-recent-menu"), winRecentEmpty: $("win-recent-empty"),
+    winRecentDivider: $("win-recent-divider"), winRecentClear: $("win-recent-clear"),
     corrections: $("corrections"), correctionsCount: $("corrections-count"),
     correctionsLoad: $("corrections-load"), correctionsSave: $("corrections-save"),
     correctionsClear: $("corrections-clear"),
     fixKind: $("fix-kind"), fixShorter: $("fix-shorter"), fixLonger: $("fix-longer"),
     fixReject: $("fix-reject"), fixReset: $("fix-reset"),
     scoring: $("scoring"), configDialog: $("config-dialog"), configForm: $("config-form"),
-    cfgScorer: $("cfg-scorer"), cfgThreshold: $("cfg-threshold"), cfgWeights: $("cfg-weights"),
+    cfgTagger: $("cfg-tagger"), cfgThreshold: $("cfg-threshold"), cfgWeights: $("cfg-weights"),
     cfgScope: $("cfg-scope"), cfgKeywords: $("cfg-keywords"), cfgCues: $("cfg-cues"),
+    cfgTabs: $("cfg-tabs"), cfgSubnav: $("cfg-subnav"), cfgPlaces: $("cfg-places"),
+    cfgPanelDetection: $("cfg-panel-detection"), cfgPanelAppearance: $("cfg-panel-appearance"),
+    cfgSearch: $("cfg-search"), cfgSearchBtn: $("cfg-search-btn"), cfgSearchResults: $("cfg-search-results"),
     configError: $("config-error"), configLoad: $("config-load"), configSave: $("config-save"),
+    colorsLight: $("cfg-colors-light"), colorsDark: $("cfg-colors-dark"),
+    colorsEdit: $("cfg-colors-edit"), colorsExport: $("cfg-colors-export"),
+    colorsImport: $("cfg-colors-import"), colorsReset: $("cfg-colors-reset"),
     decision: $("decision"), decisionRun: $("decision-run"), decisionDialog: $("decision-dialog"),
     dmProvider: $("dm-provider"), dmModel: $("dm-model"), dmUrl: $("dm-url"), dmKey: $("dm-key"),
     dmKeyHint: $("dm-key-hint"), dmRemoveKey: $("dm-remove-key"), dmTest: $("dm-test"),
     dmCancel: $("dm-cancel"), dmSave: $("dm-save"), decisionMessage: $("decision-message"),
     configReset: $("config-reset"), configCancel: $("config-cancel"), configApply: $("config-apply"),
+    loadingScreen: $("loading-screen"), loadingTitle: $("loading-title"), loadingDesc: $("loading-desc"),
+    loadingBar: $("loading-bar"), loadingFill: $("loading-fill"),
+    loadingStage: $("loading-stage"), loadingPercent: $("loading-percent"),
   };
 
   const SEMANTIC = [
@@ -75,6 +111,8 @@
     "logic_symbols", "qed_markers", "definitional_cues", "proof_cues",
     "statement_cues", "continuation_cues", "reference_cues",
   ];
+  /** Last config fetched from the backend, used by the model toggle. */
+  let currentConfig = null;
   /** How each block type is written in the list, as a textbook margin would. */
   const SHORT = {
     theorem: "Thm", lemma: "Lem", proposition: "Prop", corollary: "Cor", definition: "Def",
@@ -86,9 +124,6 @@
     "theorem", "lemma", "proposition", "corollary", "definition", "proof",
     "example", "remark", "exercise", "solution", "claim", "notation",
   ];
-  /** A detected block scoring less than this above the threshold is listed
-   *  as "unsure": the ones worth a second look. */
-  const UNSURE_MARGIN = 0.1;
   /** How often the open file is checked for changes made elsewhere (ms). */
   const WATCH_INTERVAL = 1000;
 
@@ -98,6 +133,8 @@
   let orderPaths = [];
   let analysis = null;
   let revision = 0;
+  /** Latest document palette CSS, pushed into the preview without recompiling. */
+  let paletteCss = "";
   let selected = null;
   /** First node of the selected block: keeps the selection when a
    *  correction changes the block's id. */
@@ -111,8 +148,13 @@
    *  after, and highlights the frame can replay. */
   let undoStack = [];
   let redoStack = [];
-  /** The configuration shown in the detection settings dialog. */
+  /** The configuration shown in the settings dialog. */
   let editing = null;
+  /** Which settings tab and block-detection place are open. */
+  let configTab = "detection";
+  let configPlace = "method";
+  /** Settings shown in the dialog, flattened for the search box. */
+  let configSearchIndex = [];
   /** Which blocks the list shows: "all", "unsure" or "changed". */
   let view = "all";
   /** Which block type the list shows: "all", or a block kind such as "theorem". */
@@ -121,6 +163,9 @@
   let typeFilterKey = "";
   /** Whether the user wants the preview pane (it only shows with a document). */
   let previewOpen = true;
+  /** Whether Obsidian-style Live Preview editing is active inside the iframe. */
+  let liveEditMode = false;
+  let editSaveChain = Promise.resolve();
   let initialPromptText = el.promptText ? el.promptText.value : "";
   let continuationPromptText = el.promptContinuation ? el.promptContinuation.value : "";
   let promptMode = "initial";
@@ -138,9 +183,14 @@
   }
 
   function updateHistory() {
-    if (!el.undo || !el.redo) return;
-    el.undo.disabled = undoStack.length === 0;
-    el.redo.disabled = redoStack.length === 0;
+    if (el.undo && el.redo) {
+      el.undo.disabled = undoStack.length === 0;
+      el.redo.disabled = redoStack.length === 0;
+    }
+    const winUndo = $("win-menu-undo");
+    if (winUndo) winUndo.disabled = undoStack.length === 0;
+    const winRedo = $("win-menu-redo");
+    if (winRedo) winRedo.disabled = redoStack.length === 0;
   }
 
   function pushHistory(entry) {
@@ -169,9 +219,68 @@
     if (frame) frame.postMessage({ mathia: kind }, "*");
   }
 
+  function postPaletteToFrame() {
+    const frame = el.frame.contentWindow;
+    if (frame) frame.postMessage({ mathia: "set-palette", css: paletteCss }, "*");
+  }
+
+  function setLiveEditState(enabled) {
+    liveEditMode = Boolean(enabled);
+    if (el.editToggle) {
+      el.editToggle.setAttribute("aria-pressed", String(liveEditMode));
+      el.editToggle.title = liveEditMode
+        ? "Exit Live Preview editing (⌘⇧E / Ctrl+Shift+E)"
+        : "Edit in Live Preview (⌘⇧E / Ctrl+Shift+E)";
+    }
+    const winLiveEdit = $("win-menu-live-edit");
+    if (winLiveEdit) {
+      const check = winLiveEdit.querySelector(".menu-check");
+      if (check) check.style.visibility = liveEditMode ? "visible" : "hidden";
+    }
+  }
+
+  function toggleLiveEdit() {
+    if (!analysis) return;
+    if (!previewOpen) setPreviewOpen(true);
+    const frame = el.frame.contentWindow;
+    if (frame) frame.postMessage({ mathia: "set-edit-mode", enabled: !liveEditMode }, "*");
+  }
+
+  function applySyncedResult(res, statusPrefix) {
+    if (!res) return;
+    if (res.stamp !== undefined && res.stamp !== null) stamp = res.stamp;
+    revision = res.revision;
+    analysis = res.analysis;
+    renderBlocks();
+    const frame = el.frame.contentWindow;
+    if (frame) {
+      frame.postMessage({
+        mathia: "edit-synced",
+        sourceData: res.sourceData,
+        toc: res.toc,
+        mindmapJson: res.mindmapJson,
+        blocksPatch: res.blocksPatch,
+      }, "*");
+    }
+    const found = res.semanticBlocks;
+    const blocksText = found === 1 ? "1 block found" : found + " blocks found";
+    const sizeText = Math.round(res.bytes / 1024) + " kB of HTML";
+    setStatus((statusPrefix ? statusPrefix + " — " : "") + blocksText + ", " + sizeText);
+  }
+
   async function replayHistory(entry, backwards) {
     if (entry.kind === "highlight") {
       postToFrame(backwards ? "highlight-undo" : "highlight-redo");
+      return;
+    }
+    if (entry.kind === "source-edit") {
+      try {
+        const files = backwards ? entry.before : entry.after;
+        const res = await invoke("write_source_files", { source, files, options: options() });
+        applySyncedResult(res, backwards ? "Undone" : "Redone");
+      } catch (error) {
+        setStatus(String(error), true);
+      }
       return;
     }
     overrides = cloneOverrides(backwards ? entry.before : entry.after);
@@ -226,6 +335,23 @@
     return kind === "text" ? "Plain text" : titleCase(kind);
   }
 
+  function updateMenuToggles() {
+    const isCrf = !!currentConfig && currentConfig.tagger === "crf";
+    if (el.cfgTagger && !(el.configDialog && el.configDialog.open)) {
+      setTaggerValue(isCrf ? "crf" : "weighted_sum");
+    }
+    const mathBtn = $("win-menu-render-math");
+    if (mathBtn) {
+      const check = mathBtn.querySelector(".menu-check");
+      if (check) check.style.visibility = el.math.checked ? "visible" : "hidden";
+    }
+    const aiBtn = $("win-menu-ai");
+    if (aiBtn) {
+      const check = aiBtn.querySelector(".menu-check");
+      if (check) check.style.visibility = el.ai.checked ? "visible" : "hidden";
+    }
+  }
+
   // The welcome screen stands in for both panes until a document compiles.
   function layout() {
     const has = Boolean(analysis);
@@ -234,16 +360,39 @@
     el.preview.hidden = !has || !previewOpen;
     el.panes.classList.toggle("preview-closed", has && !previewOpen);
     el.previewToggle.disabled = !has;
+    if (el.editToggle) el.editToggle.disabled = !has;
     updateDecisionRun();
     updateHistory();
-    el.reload.disabled = el.export.disabled = el.exportPdf.disabled = !has;
-    el.exportMarkdown.disabled = !has;
+    updateMenuToggles();
+    el.reload.disabled = el.export.disabled = !has;
+    el.exportHtml.disabled = el.exportPdf.disabled = el.exportMarkdown.disabled = !has;
+    el.home.disabled = !has;
     const isHtml = Boolean(
       (source && source.path && HTML_EXT.test(source.path)) ||
       (source && source.multi_path && source.multi_path.some((p) => HTML_EXT.test(p)))
     );
     el.fixMarkdown.disabled = !has || isHtml;
     el.fixMarkdown.title = isHtml ? "Fix Markdown is for Markdown files." : "";
+    invoke("set_document_state", {
+      documentOpen: has,
+      markdownOpen: has && !isHtml,
+    }).catch(() => {});
+
+    const winHome = $("win-menu-home");
+    if (winHome) winHome.disabled = !has;
+    const winReload = $("win-menu-reload");
+    if (winReload) winReload.disabled = !has;
+    const winExport = $("win-menu-export");
+    if (winExport) winExport.disabled = !has;
+    const winFixMd = $("win-menu-fix-markdown");
+    if (winFixMd) {
+      winFixMd.disabled = !has || isHtml;
+      winFixMd.title = isHtml ? "Fix Markdown is for Markdown files." : "";
+    }
+    const winPreview = $("win-menu-preview");
+    if (winPreview) winPreview.disabled = !has;
+    const winLiveEdit = $("win-menu-live-edit");
+    if (winLiveEdit) winLiveEdit.disabled = !has;
   }
 
   function node(tag, className, text) {
@@ -258,6 +407,60 @@
     return blockId ? base + "#" + encodeURIComponent(blockId) : base;
   }
 
+  let loadingStartTime = 0;
+  let loadingVisible = false;
+  let currentProgress = 0;
+
+  function setProgress(percent, stageText) {
+    currentProgress = Math.max(0, Math.min(100, Math.round(percent)));
+    if (el.loadingBar) {
+      el.loadingBar.setAttribute("aria-valuenow", String(currentProgress));
+    }
+    if (el.loadingFill) {
+      el.loadingFill.style.width = currentProgress + "%";
+    }
+    if (el.loadingPercent) {
+      el.loadingPercent.textContent = currentProgress + "%";
+    }
+    if (stageText && el.loadingStage) {
+      el.loadingStage.textContent = stageText;
+    }
+  }
+
+  function showLoading(title, desc) {
+    if (!el.loadingScreen) return;
+    loadingStartTime = performance.now();
+    loadingVisible = true;
+    if (title && el.loadingTitle) el.loadingTitle.textContent = title;
+    if (desc && el.loadingDesc) el.loadingDesc.textContent = desc;
+    setProgress(5, "Preparing compilation…");
+    el.loadingScreen.classList.remove("loading-fade-out");
+    el.loadingScreen.hidden = false;
+  }
+
+  async function finishLoading() {
+    if (!loadingVisible || !el.loadingScreen) return;
+    setProgress(100, "Complete");
+    const elapsed = performance.now() - loadingStartTime;
+    const minDisplay = 260;
+    const remaining = Math.max(0, minDisplay - elapsed);
+    if (remaining > 0) {
+      await new Promise((resolve) => setTimeout(resolve, remaining));
+    }
+    el.loadingScreen.classList.add("loading-fade-out");
+    await new Promise((resolve) => setTimeout(resolve, 220));
+    el.loadingScreen.hidden = true;
+    el.loadingScreen.classList.remove("loading-fade-out");
+    loadingVisible = false;
+  }
+
+  function hideLoading() {
+    if (!el.loadingScreen) return;
+    el.loadingScreen.hidden = true;
+    el.loadingScreen.classList.remove("loading-fade-out");
+    loadingVisible = false;
+  }
+
   // Compile and analyse the current source; the frame reloads only when the
   // HTML actually changed, so its scroll position survives a no-op refresh.
   async function refresh(quiet) {
@@ -269,14 +472,47 @@
       return;
     }
     busy = true;
-    if (!quiet) setStatus("Compiling…");
+    if (!quiet) {
+      setStatus("Compiling…");
+      const isHtml = Boolean(
+        (source.path && HTML_EXT.test(source.path)) ||
+        (source.multi_path && source.multi_path.some((p) => HTML_EXT.test(p)))
+      );
+      const title = "Compiling HTML…";
+      let desc = "Parsing markdown and rendering mathematics";
+      if (source.multi_path && source.multi_path.length > 1) {
+        desc = "Combining " + source.multi_path.length + " files into a standalone HTML document";
+      } else if (isHtml) {
+        desc = "Extracting structure, formulas and cleaning bloat";
+      }
+      showLoading(title, desc);
+    }
     try {
       const compiled = await invoke("compile", { source, options: options() });
       if (compiled.changed || compiled.revision !== revision || !analysis) {
         revision = compiled.revision;
+        if (!quiet) setProgress(88, "Analyzing blocks…");
         analysis = await invoke("analyze", { source });
+        if (!quiet) setProgress(94, "Rendering preview…");
         renderBlocks();
+
+        let frameLoadedResolve;
+        const frameLoadedPromise = new Promise((resolve) => {
+          frameLoadedResolve = resolve;
+        });
+        const onFrameLoad = () => {
+          el.frame.removeEventListener("load", onFrameLoad);
+          frameLoadedResolve();
+        };
+        el.frame.addEventListener("load", onFrameLoad);
+        const timeoutId = setTimeout(onFrameLoad, 700);
+
         el.frame.src = previewUrl(selected);
+
+        if (!quiet) {
+          await frameLoadedPromise;
+          clearTimeout(timeoutId);
+        }
         forgetHighlights();
       }
       layout();
@@ -305,12 +541,44 @@
       layout();
       setStatus(String(error), true);
     } finally {
+      if (!quiet) {
+        await finishLoading();
+      } else {
+        hideLoading();
+      }
       busy = false;
       if (again) {
         again = false;
         refresh(true);
       }
     }
+  }
+
+  async function goHome() {
+    source = null;
+    customTitle = null;
+    selected = null;
+    selectedStart = null;
+    analysis = null;
+    stamp = null;
+    overrides = emptyOverrides();
+    setLiveEditState(false);
+    resetHistory();
+    view = "all";
+    typeFilter = "all";
+    typeFilterKey = "";
+    if (el.filter) el.filter.value = "";
+    if (el.frame) el.frame.src = "about:blank";
+    el.blocks.innerHTML = "";
+    document.title = "Mathia";
+    el.docName.textContent = "Mathia";
+    el.docName.title = "";
+    setStatus("");
+    try {
+      await invoke("set_overrides", { overrides });
+    } catch (_) {}
+    layout();
+    loadRecent();
   }
 
   async function openPath(path) {
@@ -321,6 +589,7 @@
     analysis = null;
     stamp = null;
     overrides = emptyOverrides();
+    setLiveEditState(false);
     resetHistory();
     view = "all";
     typeFilter = "all";
@@ -347,6 +616,7 @@
     analysis = null;
     stamp = null;
     overrides = emptyOverrides();
+    setLiveEditState(false);
     resetHistory();
     view = "all";
     typeFilter = "all";
@@ -396,6 +666,38 @@
     );
     el.recent.hidden = paths.length === 0;
     el.recentWrap.hidden = paths.length === 0;
+
+    if (el.winRecentMenu) {
+      const existingItems = el.winRecentMenu.querySelectorAll(".win-recent-item");
+      existingItems.forEach((it) => it.remove());
+
+      if (paths.length === 0) {
+        if (el.winRecentEmpty) el.winRecentEmpty.hidden = false;
+        if (el.winRecentDivider) el.winRecentDivider.hidden = true;
+        if (el.winRecentClear) el.winRecentClear.hidden = true;
+      } else {
+        if (el.winRecentEmpty) el.winRecentEmpty.hidden = true;
+        if (el.winRecentDivider) el.winRecentDivider.hidden = false;
+        if (el.winRecentClear) el.winRecentClear.hidden = false;
+
+        for (const path of paths) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "menu-action win-recent-item";
+          btn.dataset.path = path;
+          btn.title = path;
+          const nameSpan = document.createElement("span");
+          nameSpan.className = "recent-name";
+          nameSpan.textContent = fileName(path);
+          const dirSpan = document.createElement("span");
+          dirSpan.className = "recent-dir";
+          dirSpan.textContent = parentDir(path);
+          btn.appendChild(nameSpan);
+          btn.appendChild(dirSpan);
+          el.winRecentMenu.insertBefore(btn, el.winRecentDivider);
+        }
+      }
+    }
   }
 
   async function openRecent(path) {
@@ -422,24 +724,16 @@
     loadRecent();
   }
 
-  async function combineMarkdowns() {
-    try {
-      const paths = await invoke("pick_markdown");
-      if (paths && paths.length > 0) {
-        openOrderDialog(paths);
-      }
-    } catch (error) {
-      setStatus(String(error), true);
-    }
-  }
-
   async function exportHtml() {
     if (!source) return;
+    showLoading("Compiling HTML…", "Preparing standalone HTML file for export");
     try {
       const dest = await invoke("export", { source, options: options() });
       if (dest) setStatus("Exported to " + dest);
     } catch (error) {
       setStatus(String(error), true);
+    } finally {
+      await finishLoading();
     }
   }
 
@@ -503,7 +797,7 @@
 
   function unsure(block) {
     return isSemantic(block) && !corrected(block.span.start) && block.score > 0 &&
-      block.score < analysis.threshold + UNSURE_MARGIN;
+      block.score < analysis.confidence_threshold;
   }
 
   function matches(block, query) {
@@ -633,7 +927,7 @@
       (corrected(block.span.start) ? " changed" : unsure(block) ? " unsure" : "");
 
     el.detailFacts.replaceChildren();
-    fact("Confidence", block.score > 0 ? block.score.toFixed(2) + " (needs " + analysis.threshold.toFixed(2) + ")" : null);
+    fact("Confidence", block.score > 0 ? block.score.toFixed(2) : null);
     fact("Number", block.number);
     fact("Name", block.name);
     fact("Proves", block.proves);
@@ -643,18 +937,23 @@
     fact("Id", block.id);
 
     el.detailScores.replaceChildren();
-    const opener = analysis.scores[block.span.start];
-    const ranked = opener ? opener.scores.filter((s) => s[1] > 0).sort((a, b) => b[1] - a[1]) : [];
-    for (const [kind, score] of ranked) {
+    const opener = analysis.tags[block.span.start];
+    if (opener && opener.label !== "O") {
       const row = node("li");
       const meter = node("meter");
+      const scale = analysis.confidence_threshold > 0 ? analysis.confidence_threshold : 1;
       meter.min = 0;
-      meter.max = 1;
-      meter.value = Math.min(score, 1);
-      row.append(node("span", "", titleCase(kind)), meter, node("span", "num", score.toFixed(2)));
+      meter.max = scale;
+      meter.value = Math.min(opener.confidence, scale);
+      row.append(
+        node("span", "", opener.label),
+        meter,
+        node("span", "num", opener.confidence.toFixed(2)),
+      );
       el.detailScores.append(row);
+    } else {
+      el.detailScores.append(node("li", "none", "Nothing here looked like the start of a block."));
     }
-    if (!ranked.length) el.detailScores.append(node("li", "none", "Nothing here looked like the start of a block."));
     el.detailFeatures.textContent = block.features ? JSON.stringify(block.features, null, 2) : "—";
     renderFixes(block);
   }
@@ -881,6 +1180,32 @@
       exportPdf();
       return;
     }
+    if (data && data.mathia === "edit-mode-changed") {
+      setLiveEditState(data.enabled);
+      return;
+    }
+    if (data && data.mathia === "edit-commit" && Array.isArray(data.edits) && source) {
+      const targetSource = source;
+      const targetEdits = data.edits;
+      const targetOptions = options();
+      editSaveChain = editSaveChain.then(async () => {
+        if (source !== targetSource) return;
+        try {
+          const res = await invoke("apply_live_edit", {
+            source: targetSource,
+            edits: targetEdits,
+            options: targetOptions,
+          });
+          if (res.beforeFiles && res.beforeFiles.length > 0 && res.afterFiles && res.afterFiles.length > 0) {
+            pushHistory({ kind: "source-edit", before: res.beforeFiles, after: res.afterFiles });
+          }
+          applySyncedResult(res, "Saved");
+        } catch (error) {
+          setStatus("Save failed: " + error, true);
+        }
+      });
+      return;
+    }
     if (data && data.mathia === "expand" && typeof data.id === "string") {
       expandBlock(data.id, data.endId, data.text);
       return;
@@ -918,27 +1243,207 @@
     if (analysis && analysis.document.blocks.some((b) => b.id === data.id)) select(data.id, true);
   });
 
-  // ── Detection settings dialog ────────────────────────────────────────────────────
+  // ── Settings dialog ──────────────────────────────────────────────────────────
 
-  function numberField(container, label, value, attrs) {
+  const CONFIG_LABELS = {
+    statement_max_nodes: "Statement max",
+    proof_max_nodes: "Proof max",
+    qed: "QED",
+    after_statement: "After statement",
+    logic_symbols: "Logic symbols",
+    qed_markers: "QED markers",
+    definitional_cues: "Definitional cues",
+    proof_cues: "Proof cues",
+    statement_cues: "Statement cues",
+    continuation_cues: "Continuation cues",
+    reference_cues: "Reference cues",
+  };
+
+  function formatConfigLabel(key) {
+    if (CONFIG_LABELS[key]) return CONFIG_LABELS[key];
+    return key.charAt(0).toUpperCase() + key.slice(1).replaceAll("_", " ");
+  }
+
+  const CONFIG_PLACE_TITLES = {
+    method: "Method",
+    scope: "Scope limits",
+    weights: "Weights",
+    keywords: "Keywords",
+    cues: "Cues",
+    appearance: "Appearance",
+  };
+
+  function setConfigTab(tab) {
+    configTab = tab === "appearance" ? "appearance" : "detection";
+    if (el.cfgTabs) {
+      for (const btn of el.cfgTabs.querySelectorAll('[role="tab"]')) {
+        const on = btn.dataset.tab === configTab;
+        btn.setAttribute("aria-selected", on ? "true" : "false");
+        btn.tabIndex = on ? 0 : -1;
+      }
+    }
+    if (el.cfgPanelDetection) el.cfgPanelDetection.hidden = configTab !== "detection";
+    if (el.cfgPanelAppearance) el.cfgPanelAppearance.hidden = configTab !== "appearance";
+  }
+
+  function setConfigPlace(place) {
+    configPlace = place;
+    if (el.cfgSubnav) {
+      for (const btn of el.cfgSubnav.querySelectorAll('[role="tab"]')) {
+        const on = btn.dataset.place === configPlace;
+        btn.setAttribute("aria-selected", on ? "true" : "false");
+        btn.tabIndex = on ? 0 : -1;
+      }
+    }
+    if (el.cfgPlaces) {
+      for (const section of el.cfgPlaces.querySelectorAll(".config-place")) {
+        section.hidden = section.dataset.place !== configPlace;
+      }
+    }
+  }
+
+  function buildConfigSearchIndex() {
+    const items = [];
+    const add = (tab, place, label, hint, target) => {
+      if (target) items.push({ tab, place, label, hint, target });
+    };
+    add("detection", "method", "Detection model", "CRF model or linear weighted sum",
+      el.cfgTagger && el.cfgTagger.querySelector('[aria-checked="true"]'));
+    const cfg = editing || currentConfig || {};
+    for (const key of Object.keys(cfg.scope || {})) {
+      add("detection", "scope", formatConfigLabel(key), "Scope limit (nodes)",
+        el.cfgScope && el.cfgScope.querySelector(`[data-key="${key}"]`));
+    }
+    add("detection", "weights", "Threshold", "Weighted sum threshold", el.cfgThreshold);
+    for (const key of Object.keys(cfg.weights || {})) {
+      add("detection", "weights", formatConfigLabel(key), "Feature weight",
+        el.cfgWeights && el.cfgWeights.querySelector(`[data-key="${key}"]`));
+    }
+    for (const rule of cfg.keywords || []) {
+      add("detection", "keywords", formatConfigLabel(rule.kind), "Keyword list",
+        el.cfgKeywords && el.cfgKeywords.querySelector(`[data-kind="${rule.kind}"]`));
+    }
+    for (const key of CUE_LISTS) {
+      add("detection", "cues", formatConfigLabel(key), "Cue list",
+        el.cfgCues && el.cfgCues.querySelector(`[data-key="${key}"]`));
+    }
+    add("appearance", "appearance", "Color palette", "Preview and export colors", el.colorsEdit);
+    add("appearance", "appearance", "Light colors", "Palette swatches", el.colorsLight);
+    add("appearance", "appearance", "Dark colors", "Palette swatches", el.colorsDark);
+    configSearchIndex = items;
+  }
+
+  function hideConfigSearch() {
+    if (!el.cfgSearchResults) return;
+    el.cfgSearchResults.hidden = true;
+    el.cfgSearchResults.replaceChildren();
+  }
+
+  function runConfigSearch(query) {
+    if (!el.cfgSearchResults) return;
+    const q = query.trim().toLowerCase();
+    if (!q) {
+      hideConfigSearch();
+      return;
+    }
+    const matches = configSearchIndex
+      .filter((item) =>
+        `${item.label} ${item.hint} ${CONFIG_PLACE_TITLES[item.place] || ""}`.toLowerCase().includes(q))
+      .slice(0, 10);
+    el.cfgSearchResults.replaceChildren();
+    if (!matches.length) {
+      el.cfgSearchResults.append(node("div", "config-search-empty", "No settings match “" + query.trim() + "”"));
+    } else {
+      for (const item of matches) {
+        const btn = node("button");
+        btn.type = "button";
+        btn.setAttribute("role", "option");
+        const where = item.tab === "appearance"
+          ? "Appearance"
+          : "Block detection › " + (CONFIG_PLACE_TITLES[item.place] || item.place);
+        btn.append(node("span", "result-label", item.label), node("span", "result-place", where));
+        btn.addEventListener("click", () => goToConfigSetting(item));
+        el.cfgSearchResults.append(btn);
+      }
+    }
+    el.cfgSearchResults.hidden = false;
+  }
+
+  function goToConfigSetting(item) {
+    setConfigTab(item.tab);
+    if (item.tab === "detection") setConfigPlace(item.place);
+    if (el.cfgSearch) el.cfgSearch.value = "";
+    hideConfigSearch();
+    const target = item.target;
+    if (target) {
+      requestAnimationFrame(() => {
+        target.scrollIntoView({ block: "center", behavior: "smooth" });
+        if (typeof target.focus === "function") target.focus({ preventScroll: true });
+      });
+    }
+  }
+
+  function getTaggerValue() {
+    if (!el.cfgTagger) return "crf";
+    const active = el.cfgTagger.querySelector('[aria-checked="true"]');
+    return active && active.dataset.value === "weighted_sum" ? "weighted_sum" : "crf";
+  }
+
+  function setTaggerValue(value) {
+    if (!el.cfgTagger) return;
+    const target = value === "weighted_sum" ? "weighted_sum" : "crf";
+    for (const btn of el.cfgTagger.querySelectorAll('[role="radio"]')) {
+      const checked = btn.dataset.value === target;
+      btn.setAttribute("aria-checked", checked ? "true" : "false");
+      btn.tabIndex = checked ? 0 : -1;
+    }
+  }
+
+  if (el.cfgTagger) {
+    el.cfgTagger.addEventListener("click", (event) => {
+      const btn = event.target.closest('[role="radio"]');
+      if (btn) setTaggerValue(btn.dataset.value);
+    });
+    el.cfgTagger.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      event.preventDefault();
+      const next = getTaggerValue() === "crf" ? "weighted_sum" : "crf";
+      setTaggerValue(next);
+      const nextBtn = el.cfgTagger.querySelector(`[data-value="${next}"]`);
+      if (nextBtn) nextBtn.focus();
+    });
+  }
+
+  async function loadConfig() {
+    try {
+      currentConfig = await invoke("get_config");
+      updateMenuToggles();
+    } catch (_) {}
+  }
+
+  function numberField(container, key, value, attrs) {
     const input = node("input");
     input.type = "number";
     input.required = true;
     Object.assign(input, attrs);
     input.value = String(value);
-    input.dataset.key = label;
-    const wrap = node("label", "", label + " ");
+    input.dataset.key = key;
+    const wrap = node("label", "", formatConfigLabel(key) + " ");
     wrap.append(input);
     container.append(wrap);
   }
 
   function fillConfig(config) {
     editing = config;
+    currentConfig = config;
     el.configError.hidden = true;
-    el.cfgScorer.value = config.scorer && config.scorer.model === "tree" ? "tree" : "linear";
-    el.cfgThreshold.value = String(config.threshold);
+    updateMenuToggles();
+    if (el.cfgTagger) {
+      setTaggerValue(config.tagger === "weighted_sum" ? "weighted_sum" : "crf");
+    }
+    if (el.cfgThreshold) el.cfgThreshold.value = String(config.threshold ?? 0.5);
     el.cfgWeights.replaceChildren();
-    for (const [key, value] of Object.entries(config.weights)) {
+    for (const [key, value] of Object.entries(config.weights || {})) {
       numberField(el.cfgWeights, key, value, { min: 0, max: 1, step: 0.01 });
     }
     el.cfgScope.replaceChildren();
@@ -954,7 +1459,7 @@
       input.value = rule.words.join(", ");
       const id = "cfg-kw-" + rule.kind;
       input.id = id;
-      const label = node("label", "", rule.kind);
+      const label = node("label", "", formatConfigLabel(rule.kind));
       label.htmlFor = id;
       el.cfgKeywords.append(label, input);
     }
@@ -965,18 +1470,22 @@
       area.spellcheck = false;
       area.dataset.key = key;
       area.value = (config[key] || []).join("\n");
-      const label = node("label", "", key);
+      const label = node("label", "", formatConfigLabel(key));
       label.append(area);
       el.cfgCues.append(label);
     }
+    setConfigTab(configTab);
+    setConfigPlace(configPlace);
+    buildConfigSearchIndex();
   }
 
   function readConfig() {
     const config = JSON.parse(JSON.stringify(editing));
-    const scorer = el.cfgScorer.value;
-    if (scorer === "linear") config.scorer = { model: "linear" };
-    else if (!editing.scorer || editing.scorer.model !== "tree") config.scorer = { model: "tree" };
-    config.threshold = Number(el.cfgThreshold.value);
+    if (el.cfgTagger) {
+      config.tagger = getTaggerValue();
+    }
+    if (el.cfgThreshold) config.threshold = Number(el.cfgThreshold.value);
+    config.weights = config.weights || {};
     for (const input of el.cfgWeights.querySelectorAll("input")) {
       config.weights[input.dataset.key] = Number(input.value);
     }
@@ -998,9 +1507,26 @@
     el.configError.hidden = false;
   }
 
+  function validateConfigForm() {
+    if (el.configForm.reportValidity()) return true;
+    const invalid = el.configForm.querySelector(":invalid");
+    const place = invalid && invalid.closest(".config-place");
+    if (place && place.dataset.place) {
+      if (el.cfgPlaces && el.cfgPlaces.contains(place)) {
+        setConfigTab("detection");
+        setConfigPlace(place.dataset.place);
+      } else {
+        setConfigTab("appearance");
+      }
+      el.configForm.reportValidity();
+    }
+    return false;
+  }
+
   async function showConfig() {
     try {
       fillConfig(await invoke("get_config"));
+      loadColorSchemeSummary();
       if (!el.configDialog.open) el.configDialog.showModal();
     } catch (error) {
       setStatus(String(error), true);
@@ -1008,11 +1534,18 @@
   }
 
   async function applyConfig() {
-    if (!el.configForm.reportValidity()) return;
+    if (!validateConfigForm()) return;
     try {
-      await invoke("set_config", { config: readConfig() });
+      const cfg = readConfig();
+      await invoke("set_config", { config: cfg });
+      currentConfig = cfg;
+      updateMenuToggles();
       el.configDialog.close();
-      await refresh();
+      if (source) {
+        revision = 0;
+        analysis = null;
+        await refresh();
+      }
     } catch (error) {
       configFailed(error);
     }
@@ -1027,19 +1560,124 @@
     }
   }
 
+  function renderColorSummary(container, palette, fields) {
+    if (!container) return;
+    container.replaceChildren();
+    for (const field of fields || []) {
+      const swatch = node("span");
+      swatch.style.background = palette[field.key];
+      swatch.title = field.label + " " + palette[field.key];
+      container.append(swatch);
+    }
+  }
+
+  async function loadColorSchemeSummary() {
+    try {
+      const view = await invoke("get_color_scheme");
+      renderColorSummary(el.colorsLight, view.scheme.light, view.fields);
+      renderColorSummary(el.colorsDark, view.scheme.dark, view.fields);
+    } catch (error) {
+      configFailed(error);
+    }
+  }
+
   el.scoring.addEventListener("click", showConfig);
   el.configApply.addEventListener("click", applyConfig);
   el.configCancel.addEventListener("click", () => el.configDialog.close());
   el.configReset.addEventListener("click", () => configAction("reset_config", fillConfig));
   el.configLoad.addEventListener("click", () => configAction("load_config", fillConfig));
+
+  if (el.cfgTabs) {
+    el.cfgTabs.addEventListener("click", (event) => {
+      const btn = event.target.closest('[role="tab"]');
+      if (btn) setConfigTab(btn.dataset.tab);
+    });
+  }
+  if (el.cfgSubnav) {
+    el.cfgSubnav.addEventListener("click", (event) => {
+      const btn = event.target.closest('[role="tab"]');
+      if (btn) setConfigPlace(btn.dataset.place);
+    });
+  }
+  if (el.cfgSearch) {
+    el.cfgSearch.addEventListener("input", () => runConfigSearch(el.cfgSearch.value));
+    el.cfgSearch.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        const first = el.cfgSearchResults && el.cfgSearchResults.querySelector("button");
+        if (first) {
+          event.preventDefault();
+          first.click();
+        }
+      } else if (event.key === "Escape" && el.cfgSearchResults && !el.cfgSearchResults.hidden) {
+        event.preventDefault();
+        event.stopPropagation();
+        hideConfigSearch();
+      }
+    });
+  }
+  if (el.cfgSearchBtn) {
+    el.cfgSearchBtn.addEventListener("click", () => {
+      if (!el.cfgSearch) return;
+      el.cfgSearch.focus();
+      runConfigSearch(el.cfgSearch.value);
+    });
+  }
+  document.addEventListener("click", (event) => {
+    if (!el.cfgSearchResults || el.cfgSearchResults.hidden) return;
+    const search = el.cfgSearchResults.closest(".config-search");
+    if (search && !search.contains(event.target)) hideConfigSearch();
+  });
+
   el.configSave.addEventListener("click", async () => {
     // Save what is in the form, not only what was applied before.
-    if (!el.configForm.reportValidity()) return;
+    if (!validateConfigForm()) return;
     try {
-      await invoke("set_config", { config: readConfig() });
+      const cfg = readConfig();
+      await invoke("set_config", { config: cfg });
+      currentConfig = cfg;
+      updateMenuToggles();
       const dest = await invoke("save_config");
-      if (dest) setStatus("Detection settings saved to " + dest);
+      if (dest) setStatus("Settings saved to " + dest);
       refresh(true);
+    } catch (error) {
+      configFailed(error);
+    }
+  });
+
+  el.colorsEdit.addEventListener("click", async () => {
+    el.configDialog.close();
+    try {
+      await invoke("open_colors_window");
+    } catch (error) {
+      setStatus(String(error), true);
+    }
+  });
+  el.colorsExport.addEventListener("click", async () => {
+    try {
+      const dest = await invoke("export_color_scheme");
+      if (dest) setStatus("Color scheme saved to " + dest);
+    } catch (error) {
+      configFailed(error);
+    }
+  });
+  el.colorsImport.addEventListener("click", async () => {
+    try {
+      const view = await invoke("import_color_scheme");
+      if (view) {
+        renderColorSummary(el.colorsLight, view.scheme.light, view.fields);
+        renderColorSummary(el.colorsDark, view.scheme.dark, view.fields);
+        setStatus("Color scheme imported");
+      }
+    } catch (error) {
+      configFailed(error);
+    }
+  });
+  el.colorsReset.addEventListener("click", async () => {
+    try {
+      const view = await invoke("reset_color_scheme");
+      renderColorSummary(el.colorsLight, view.scheme.light, view.fields);
+      renderColorSummary(el.colorsDark, view.scheme.dark, view.fields);
+      setStatus("Restored the built-in colors");
     } catch (error) {
       configFailed(error);
     }
@@ -1059,7 +1697,10 @@
   let modelRunning = false;
 
   function updateDecisionRun() {
-    el.decisionRun.disabled = !(analysis && decision && decision.ready) || modelRunning;
+    const disabled = !(analysis && decision && decision.ready) || modelRunning;
+    if (el.decisionRun) el.decisionRun.disabled = disabled;
+    const winDecisionRun = $("win-menu-decision-run");
+    if (winDecisionRun) winDecisionRun.disabled = disabled;
   }
 
   function dmMessage(text, isError) {
@@ -1183,15 +1824,17 @@
     el.dmRemoveKey.hidden = true;
   });
   loadDecision();
-
   async function exportFolder() {
     try {
       setStatus("Choose a folder of Markdown files…");
+      showLoading("Compiling HTML files…", "Exporting folder to HTML files");
       const result = await invoke("export_folder", { options: options() });
       if (result) setStatus("Exported " + result[0] + " file(s) to " + result[1]);
       else setStatus("");
     } catch (error) {
       setStatus(String(error), true);
+    } finally {
+      await finishLoading();
     }
   }
 
@@ -1255,7 +1898,7 @@
   // ── Menus ─────────────────────────────────────────────────────────────
 
   const menus = [
-    [el.optionsButton, el.optionsMenu], [el.exportMore, el.exportMenu],
+    [el.optionsButton, el.optionsMenu], [el.export, el.exportMenu],
     [el.recentButton, el.recentMenu],
   ];
 
@@ -1267,22 +1910,332 @@
     }
   }
 
+  // The toolbar export button is hidden (its controls live in the menu bar), so
+  // the chooser cannot stay anchored to it: move it to <body> and show it as a
+  // fixed popover under the top bar instead.
+  if (el.exportMenu && el.exportMenu.parentElement !== document.body) {
+    document.body.appendChild(el.exportMenu);
+  }
+
+  // Cmd/Ctrl+E and the File menu both open the same export chooser.
+  function openExportMenu() {
+    if (!analysis || el.export.disabled) return;
+    closeMenus();
+    closeWinMenus();
+    const bar = document.querySelector(".bar");
+    const top = bar ? bar.getBoundingClientRect().bottom + 6 : 56;
+    el.exportMenu.style.position = "fixed";
+    el.exportMenu.style.top = top + "px";
+    el.exportMenu.style.right = "12px";
+    el.exportMenu.style.left = "auto";
+    el.exportMenu.style.zIndex = "1000";
+    el.exportMenu.hidden = false;
+    el.export.setAttribute("aria-expanded", "true");
+    const first = el.exportMenu.querySelector(".menu-item:not(:disabled)");
+    if (first) first.focus();
+  }
+
   for (const [button, panel] of menus) {
+    panel.addEventListener("click", (event) => {
+      if (event.target.closest(".menu-item")) closeMenus();
+    });
+    if (panel === el.exportMenu) continue;
     button.addEventListener("click", () => {
       const opening = panel.hidden;
       closeMenus();
       panel.hidden = !opening;
       button.setAttribute("aria-expanded", String(opening));
     });
-    panel.addEventListener("click", (event) => {
-      if (event.target.closest(".menu-item")) closeMenus();
+  }
+
+  el.export.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (el.exportMenu.hidden) openExportMenu();
+    else closeMenus();
+  });
+
+  let activeWinMenuBtn = null;
+  let isWinMenuOpen = false;
+
+  function closeWinMenus() {
+    isWinMenuOpen = false;
+    activeWinMenuBtn = null;
+    if (el.winMenubar) {
+      el.winMenubar.querySelectorAll(".menubar-dropdown").forEach((menu) => {
+        menu.hidden = true;
+      });
+      el.winMenubar.querySelectorAll(".menubar-btn").forEach((btn) => {
+        btn.setAttribute("aria-expanded", "false");
+      });
+    }
+  }
+
+  function openWinMenu(btn) {
+    closeWinMenus();
+    const dropdown = btn.parentElement ? btn.parentElement.querySelector(".menubar-dropdown") : null;
+    if (!dropdown) return;
+    dropdown.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    activeWinMenuBtn = btn;
+    isWinMenuOpen = true;
+  }
+
+  if (el.winMenubar) {
+    el.winMenubar.querySelectorAll(".menubar-btn").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (isWinMenuOpen && activeWinMenuBtn === btn) {
+          closeWinMenus();
+        } else {
+          openWinMenu(btn);
+        }
+      });
+
+      btn.addEventListener("mouseenter", () => {
+        if (isWinMenuOpen && activeWinMenuBtn !== btn) {
+          openWinMenu(btn);
+        }
+      });
+    });
+
+    const recentParent = $("win-recent-parent");
+    if (recentParent) {
+      recentParent.addEventListener("mouseenter", () => {
+        if (el.winRecentMenu) el.winRecentMenu.hidden = false;
+      });
+      recentParent.addEventListener("mouseleave", () => {
+        if (el.winRecentMenu) el.winRecentMenu.hidden = true;
+      });
+    }
+
+    el.winMenubar.addEventListener("click", (e) => {
+      const actionBtn = e.target.closest("button.menu-action");
+      if (!actionBtn || actionBtn.disabled) return;
+      if (actionBtn.classList.contains("submenu-trigger")) return;
+      const action = actionBtn.dataset.action;
+      const path = actionBtn.dataset.path;
+      closeWinMenus();
+      closeMenus();
+      // Keep the click from reaching the document handler, which would close a
+      // menu this action just opened (e.g. Export as…).
+      e.stopPropagation();
+      if (path) {
+        openRecent(path);
+      } else if (action) {
+        handleMenuAction(action);
+      }
     });
   }
+
+  let updateInstalling = false;
+
+  function formatBytes(bytes) {
+    if (!bytes || bytes < 0) return "0 B";
+    const units = ["B", "KB", "MB", "GB"];
+    let value = bytes;
+    let unit = 0;
+    while (value >= 1024 && unit < units.length - 1) {
+      value /= 1024;
+      unit += 1;
+    }
+    return value.toFixed(unit === 0 ? 0 : 1) + " " + units[unit];
+  }
+
+  function showUpdateDialog(info) {
+    if (el.updateTitle) el.updateTitle.textContent = "Update available";
+    if (el.updateSummary) {
+      el.updateSummary.textContent = "Mathia " + info.version + " is available. You are running " + info.currentVersion + ".";
+    }
+    if (el.updateNotes) {
+      const notes = (info.notes || "").trim();
+      el.updateNotes.textContent = notes;
+      el.updateNotes.hidden = notes.length === 0;
+    }
+    if (el.updateError) {
+      el.updateError.textContent = "";
+      el.updateError.hidden = true;
+    }
+    if (el.updateProgressWrap) el.updateProgressWrap.hidden = true;
+    if (el.updateProgressFill) el.updateProgressFill.style.width = "0%";
+    if (el.updateInstall) {
+      el.updateInstall.disabled = false;
+      el.updateInstall.textContent = "Install and Restart";
+    }
+    if (el.updateLater) el.updateLater.disabled = false;
+    updateInstalling = false;
+    if (el.updateDialog && !el.updateDialog.open) el.updateDialog.showModal();
+  }
+
+  async function checkForUpdate(manual) {
+    if (updateInstalling) return;
+    if (manual) setStatus("Checking for updates…");
+    try {
+      const info = await invoke("check_for_update");
+      if (info) {
+        if (manual) setStatus("");
+        showUpdateDialog(info);
+      } else if (manual) {
+        setStatus("Mathia is up to date.");
+      }
+    } catch (error) {
+      if (manual) setStatus("Update check failed: " + error, true);
+    }
+  }
+
+  async function installUpdate() {
+    if (updateInstalling) return;
+    updateInstalling = true;
+    if (el.updateError) {
+      el.updateError.textContent = "";
+      el.updateError.hidden = true;
+    }
+    if (el.updateInstall) {
+      el.updateInstall.disabled = true;
+      el.updateInstall.textContent = "Installing…";
+    }
+    if (el.updateLater) el.updateLater.disabled = true;
+    if (el.updateProgressWrap) el.updateProgressWrap.hidden = false;
+    if (el.updateProgressText) el.updateProgressText.textContent = "Downloading…";
+    try {
+      await invoke("install_update");
+      // A successful install restarts the app before this resolves.
+    } catch (error) {
+      updateInstalling = false;
+      if (el.updateInstall) {
+        el.updateInstall.disabled = false;
+        el.updateInstall.textContent = "Install and Restart";
+      }
+      if (el.updateLater) el.updateLater.disabled = false;
+      if (el.updateError) {
+        el.updateError.textContent = String(error);
+        el.updateError.hidden = false;
+      }
+    }
+  }
+
+  function handleMenuAction(action) {
+    switch (action) {
+      case "open":
+        open();
+        break;
+      case "clear_recent":
+        invoke("clear_recent")
+          .then(loadRecent)
+          .catch((err) => setStatus(String(err), true));
+        break;
+      case "home":
+        if (analysis) goHome();
+        break;
+      case "reload":
+        if (analysis) refresh();
+        break;
+      case "export_menu":
+        openExportMenu();
+        break;
+      case "export_html":
+        if (analysis) exportHtml();
+        break;
+      case "export_markdown":
+        if (analysis) exportMarkdown();
+        break;
+      case "export_pdf":
+        if (analysis) exportPdf();
+        break;
+      case "export_folder":
+        exportFolder();
+        break;
+      case "close_window":
+        if (window.__TAURI__?.window?.getCurrentWindow) {
+          window.__TAURI__.window.getCurrentWindow().close();
+        } else {
+          window.close();
+        }
+        break;
+      case "undo": {
+        const active = document.activeElement;
+        const typing = active && (/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName || "") || active.isContentEditable);
+        if (typing) {
+          document.execCommand("undo");
+        } else {
+          undoChange();
+        }
+        break;
+      }
+      case "redo": {
+        const active = document.activeElement;
+        const typing = active && (/^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName || "") || active.isContentEditable);
+        if (typing) {
+          document.execCommand("redo");
+        } else {
+          redoChange();
+        }
+        break;
+      }
+      case "fix_markdown":
+        if (analysis) fixMarkdown();
+        break;
+      case "preview_toggle":
+        if (analysis) setPreviewOpen(!previewOpen);
+        break;
+      case "live_edit_toggle":
+        if (analysis) toggleLiveEdit();
+        break;
+      case "theme_toggle": {
+        const themeBtn = document.getElementById("theme-toggle");
+        if (themeBtn) themeBtn.click();
+        break;
+      }
+      case "colors":
+        invoke("open_colors_window").catch((err) => setStatus(String(err), true));
+        break;
+      case "guide":
+        showGuide("initial");
+        break;
+      case "decision":
+        showDecision();
+        break;
+      case "decision_run":
+        if (analysis && decision && decision.ready && !modelRunning) {
+          runDecision();
+        }
+        break;
+      case "scoring":
+        showConfig();
+        break;
+      case "toggle_render_math":
+        el.math.checked = !el.math.checked;
+        updateMenuToggles();
+        refresh();
+        break;
+      case "toggle_ai":
+        el.ai.checked = !el.ai.checked;
+        updateMenuToggles();
+        refresh();
+        break;
+      case "about":
+        if (el.aboutDialog && !el.aboutDialog.open) {
+          el.aboutDialog.showModal();
+        }
+        break;
+      case "check_update":
+        checkForUpdate(true);
+        break;
+    }
+  }
+
   document.addEventListener("click", (event) => {
-    if (!event.target.closest(".menu-wrap")) closeMenus();
+    const inMenu = event.target.closest(".menu-wrap") ||
+      (el.exportMenu && el.exportMenu.contains(event.target));
+    if (!inMenu) closeMenus();
+    if (isWinMenuOpen && el.winMenubar && !el.winMenubar.contains(event.target)) {
+      closeWinMenus();
+    }
   });
   // A click in the preview frame never reaches this document.
-  window.addEventListener("blur", () => closeMenus());
+  window.addEventListener("blur", () => {
+    closeMenus();
+    closeWinMenus();
+  });
 
   function showGuide(mode) {
     if (mode) setPromptMode(mode);
@@ -1352,8 +2305,8 @@
         ghost.style.margin = "0";
         ghost.style.zIndex = "1000";
         ghost.style.pointerEvents = "none";
-        ghost.style.boxShadow = "0 8px 24px rgba(0, 0, 0, 0.22)";
-        ghost.style.transform = "scale(1.02)";
+        ghost.style.boxShadow = "6px 6px 0 0 var(--nb-border)";
+        ghost.style.transform = "translate(2px, 2px)";
         ghost.style.transition = "none";
         ghost.style.opacity = "0.95";
         el.orderDialog.appendChild(ghost);
@@ -1578,8 +2531,6 @@
 
   el.open.addEventListener("click", open);
   el.openWelcome.addEventListener("click", open);
-  el.openMulti.addEventListener("click", combineMarkdowns);
-  el.openMultiWelcome.addEventListener("click", combineMarkdowns);
   el.detailClose.addEventListener("click", deselect);
   el.filter.addEventListener("input", renderBlocks);
   el.typeFilter.addEventListener("change", () => {
@@ -1603,13 +2554,27 @@
     next.focus();
     select(next.dataset.id);
   });
+  el.home.addEventListener("click", goHome);
   el.reload.addEventListener("click", () => refresh());
   el.undo.addEventListener("click", () => undoChange());
   el.redo.addEventListener("click", () => redoChange());
-  el.export.addEventListener("click", exportHtml);
   el.previewToggle.addEventListener("click", () => setPreviewOpen(!previewOpen));
-  el.ai.addEventListener("change", () => refresh());
-  el.math.addEventListener("change", () => refresh());
+  if (el.editToggle) el.editToggle.addEventListener("click", () => toggleLiveEdit());
+  if (el.frame) {
+    el.frame.addEventListener("load", () => {
+      if (liveEditMode && el.frame.contentWindow) {
+        el.frame.contentWindow.postMessage({ mathia: "set-edit-mode", enabled: true }, "*");
+      }
+    });
+  }
+  el.ai.addEventListener("change", () => {
+    updateMenuToggles();
+    refresh();
+  });
+  el.math.addEventListener("change", () => {
+    updateMenuToggles();
+    refresh();
+  });
   el.showText.addEventListener("change", renderBlocks);
   el.blocks.addEventListener("click", (event) => {
     const button = event.target.closest(".block");
@@ -1625,12 +2590,39 @@
   el.correctionsClear.addEventListener("click", clearCorrections);
   el.exportFolder.addEventListener("click", exportFolder);
   el.exportMarkdown.addEventListener("click", exportMarkdown);
+  el.exportHtml.addEventListener("click", exportHtml);
   el.exportPdf.addEventListener("click", exportPdf);
   el.fixMarkdown.addEventListener("click", fixMarkdown);
 
+  if (el.aboutClose && el.aboutDialog) {
+    el.aboutClose.addEventListener("click", () => el.aboutDialog.close());
+  }
+  if (el.updateLater && el.updateDialog) {
+    el.updateLater.addEventListener("click", () => el.updateDialog.close());
+  }
+  if (el.updateInstall) {
+    el.updateInstall.addEventListener("click", installUpdate);
+  }
+  if (el.updateDialog) {
+    el.updateDialog.addEventListener("click", (event) => {
+      if (event.target === el.updateDialog && !updateInstalling) el.updateDialog.close();
+    });
+    el.updateDialog.addEventListener("cancel", (event) => {
+      if (updateInstalling) event.preventDefault();
+    });
+  }
+  invoke("app_version")
+    .then((version) => {
+      if (el.aboutVersion) el.aboutVersion.textContent = "Version " + version;
+    })
+    .catch(() => {});
+
   window.addEventListener("keydown", (event) => {
-    if (el.guideDialog.open || el.configDialog.open) return;
-    if (event.key === "Escape") closeMenus();
+    if (el.guideDialog.open || el.configDialog.open || (el.aboutDialog && el.aboutDialog.open)) return;
+    if (event.key === "Escape") {
+      closeMenus();
+      closeWinMenus();
+    }
     if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
     const key = event.key.toLowerCase();
     // Text fields keep their own undo while the user is typing in them.
@@ -1640,9 +2632,10 @@
       if (event.shiftKey) redoChange();
       else undoChange();
     } else if (key === "y" && !typing) redoChange();
+    else if (key === "e" && event.shiftKey && analysis) toggleLiveEdit();
     else if (key === "o") open();
     else if (key === "f" && analysis) el.filter.focus();
-    else if (key === "e") exportHtml();
+    else if (key === "e" && !event.shiftKey) openExportMenu();
     else if (key === "p") exportPdf();
     else if (key === "r") refresh();
     else return;
@@ -1673,6 +2666,7 @@
   });
 
   layout();
+  loadConfig();
   loadRecent();
   invoke("startup_file")
     .then((paths) => {
@@ -1682,6 +2676,55 @@
     })
     .catch((error) => setStatus(String(error), true))
     .finally(loadRecent);
+
+  listen("compile-progress", (event) => {
+    if (!loadingVisible) return;
+    const data = event.payload;
+    if (data && typeof data.progress === "number") {
+      const pct = Math.round(data.progress * 100);
+      if (pct >= currentProgress) {
+        setProgress(pct, data.stage);
+      } else if (data.stage && el.loadingStage) {
+        el.loadingStage.textContent = data.stage;
+      }
+    }
+  });
+
+  listen("color-scheme-changed", (event) => {
+    const data = event.payload;
+    if (!data || typeof data.css !== "string") return;
+    paletteCss = data.css;
+    postPaletteToFrame();
+    if (data.scheme && el.configDialog.open) {
+      renderColorSummary(el.colorsLight, data.scheme.light, data.fields);
+      renderColorSummary(el.colorsDark, data.scheme.dark, data.fields);
+    }
+  });
+  el.frame.addEventListener("load", postPaletteToFrame);
+
+  listen("menu-action", (event) => {
+    handleMenuAction(event.payload);
+  });
+  listen("menu-open-recent", (event) => {
+    if (event.payload) openRecent(event.payload);
+  });
+  listen("update-available", (event) => {
+    if (!event.payload) return;
+    if (el.updateDialog && el.updateDialog.open) return;
+    showUpdateDialog(event.payload);
+  });
+  listen("update-progress", (event) => {
+    const data = event.payload;
+    if (!data) return;
+    if (el.updateProgressWrap) el.updateProgressWrap.hidden = false;
+    const percent = Math.round((data.percent || 0) * 100);
+    if (el.updateProgressFill) el.updateProgressFill.style.width = percent + "%";
+    if (el.updateProgressTrack) el.updateProgressTrack.setAttribute("aria-valuenow", String(percent));
+    if (el.updateProgressText) {
+      const total = data.total ? " of " + formatBytes(data.total) : "";
+      el.updateProgressText.textContent = "Downloading… " + percent + "% (" + formatBytes(data.downloaded) + total + ")";
+    }
+  });
 
   listen("tauri://drag-enter", () => { el.drop.hidden = false; });
   listen("tauri://drag-leave", () => { el.drop.hidden = true; });

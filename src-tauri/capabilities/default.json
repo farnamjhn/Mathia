@@ -10,6 +10,8 @@
     "allow-startup-file",
     "allow-analyze",
     "allow-compile",
+    "allow-apply-live-edit",
+    "allow-write-source-files",
     "allow-export",
     "allow-export-markdown",
     "allow-export-pdf",
@@ -19,6 +21,12 @@
     "allow-reset-config",
     "allow-load-config",
     "allow-save-config",
+    "allow-get-color-scheme",
+    "allow-set-color-scheme",
+    "allow-reset-color-scheme",
+    "allow-export-color-scheme",
+    "allow-import-color-scheme",
+    "allow-open-colors-window",
     "allow-set-window-theme",
     "allow-source-stamp",
     "allow-set-overrides",
@@ -28,9 +36,13 @@
     "allow-recent-files",
     "allow-open-recent",
     "allow-clear-recent",
+    "allow-set-document-state",
     "allow-get-decision-model",
     "allow-set-decision-model",
     "allow-test-decision-model",
-    "allow-run-decision-model"
+    "allow-run-decision-model",
+    "allow-app-version",
+    "allow-check-for-update",
+    "allow-install-update"
   ]
 }

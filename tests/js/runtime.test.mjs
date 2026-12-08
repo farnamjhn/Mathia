@@ -1098,6 +1098,8 @@ describe("deterministic mind map", () => {
     assert.equal(initial.proof, false);
     await s.page.getByRole("button", { name: "Split view", exact: true }).click();
     const visible = () => s.page.locator(".mx-map-node:visible").count();
+    assert.equal(await visible(), 1, "branches start collapsed");
+    await s.page.getByRole("button", { name: "Expand all", exact: true }).click();
     assert.equal(await visible(), initial.total);
     const canvas = s.page.locator(".mx-map-world");
     const beforeZoom = await canvas.getAttribute("style");
@@ -1118,6 +1120,7 @@ describe("deterministic mind map", () => {
   test("Persian cards isolate KaTeX and fit their measured height", async () => {
     const s = await open(pages.mindmap);
     await s.page.getByRole("button", { name: "نمای دوگانه", exact: true }).click();
+    await s.page.getByRole("button", { name: "باز کردن همه", exact: true }).click();
     assert.equal(await s.page.locator(".mx-map-card[dir=auto]").count() > 0, true);
     assert.ok(await s.page.locator(".mx-map-card .katex").count() > 0);
     assert.deepEqual(await s.page.locator(".mx-map-card .katex").evaluateAll((math) => math.map((el) => {
@@ -1137,6 +1140,7 @@ describe("deterministic mind map", () => {
       const s = await open(url);
       const rtl = url === pages.mindmap;
       await s.page.getByRole("button", { name: rtl ? "نقشه ذهنی" : "Mind map", exact: true }).click();
+      await s.page.getByRole("button", { name: rtl ? "باز کردن همه" : "Expand all", exact: true }).click();
       async function assertGeometry() {
         // Wait until card position transitions finish before comparing screen
         // coordinates, including the shared HTML camera and SVG edge matrix.
@@ -1176,6 +1180,7 @@ describe("deterministic mind map", () => {
   test("dragging moves one card at the current zoom without navigating or panning", async () => {
     const s = await open(pages.plain);
     await s.page.getByRole("button", { name: "Mind map", exact: true }).click();
+    await s.page.getByRole("button", { name: "Expand all", exact: true }).click();
     await s.page.getByRole("button", { name: "Zoom in", exact: true }).click();
     const node = s.page.locator('[data-map-id="sec-1"]');
     const state = () => node.evaluate((el) => ({ x: parseFloat(el.style.left), y: parseFloat(el.style.top),
@@ -1222,5 +1227,242 @@ describe("deterministic mind map", () => {
     }
     assert.equal(await s.page.locator(".mx-map-status").textContent(), "");
     await finish(s);
+  });
+});
+
+describe("obsidian-style graph", () => {
+  test("renders every node, filters, and navigates into the document", async () => {
+    const s = await open(pages.plain);
+    const ids = await s.page.evaluate(() => {
+      const walk = (node) => [node, ...node.children.flatMap(walk)];
+      const canvas = document.querySelector(".mx-graph-canvas canvas");
+      const context = canvas.getContext("2d");
+      const frame = { nodes: [], references: 0 };
+      window.graphFrame = frame;
+      const { clearRect, arc, stroke } = context;
+      context.clearRect = function (...args) {
+        frame.nodes = [];
+        frame.references = 0;
+        return clearRect.apply(this, args);
+      };
+      context.arc = function (x, y, ...args) {
+        const point = this.getTransform().transformPoint({ x, y });
+        frame.nodes.push({
+          x: point.x * canvas.clientWidth / canvas.width,
+          y: point.y * canvas.clientHeight / canvas.height,
+        });
+        return arc.call(this, x, y, ...args);
+      };
+      context.stroke = function (...args) {
+        if (this.getLineDash().length) frame.references++;
+        return stroke.apply(this, args);
+      };
+      return walk(window.Mathia.mindmap.tree).map((node) => node.id);
+    });
+    await s.page.getByRole("button", { name: "Graph", exact: true }).click();
+    assert.equal(await s.page.locator("#mx-main").isVisible(), false);
+    assert.equal(await s.page.locator(".mx-graph-panel").isVisible(), true);
+    const status = s.page.getByRole("status").and(s.page.locator(".mx-graph-status"));
+    const initial = await status.textContent();
+    const [, nodeCount, linkCount] = initial.match(/^(\d+) nodes · (\d+) links$/);
+    assert.equal(Number(nodeCount), ids.length);
+    assert.ok(Number(linkCount) >= ids.length - 1);
+    await s.page.waitForFunction((count) => window.graphFrame.nodes.length === count, ids.length);
+    const { nodes, references } = await s.page.evaluate(() => window.graphFrame);
+    assert.ok(references >= 1, "cross-references stay distinct");
+    assert.equal(new Set(nodes.map(({ x, y }) => `${x},${y}`)).size, ids.length);
+
+    await s.page.locator(".mx-graph-search").fill("Lagrange");
+    assert.match(await status.textContent(), new RegExp(`^[1-9]\\d* of ${ids.length} nodes$`));
+    await s.page.locator(".mx-graph-search").fill("");
+
+    const sections = s.page.getByRole("checkbox", { name: "Sections", exact: true });
+    await sections.uncheck();
+    await s.page.waitForFunction((count) => window.graphFrame.nodes.length < count, ids.length);
+    await sections.check();
+    await s.page.waitForFunction((count) => window.graphFrame.nodes.length === count, ids.length);
+    assert.equal(await status.textContent(), initial);
+
+    const position = await s.page.evaluate((index) => window.graphFrame.nodes[index], ids.indexOf("block-theorem-1"));
+    assert.ok(position, "the theorem has a drawn node");
+    await s.page.locator(".mx-graph-canvas canvas").click({ position });
+    assert.equal(await s.page.locator("#mx-main").isVisible(), true);
+    assert.equal(await s.page.locator("#block-theorem-1").evaluate((el) => el.classList.contains("mathia-scroll-highlight")), true);
+    await finish(s);
+  });
+});
+
+describe("live preview editor", () => {
+  test("obsidian-style unit editing reveals raw Markdown+LaTeX and re-renders on blur", async () => {
+    const s = await open(pages.plain);
+    await s.page.click("#mx-edit-toggle");
+    assert.equal(await s.page.evaluate(() => document.body.classList.contains("mx-editing")), true);
+    assert.equal(await s.page.locator(".mx-lp-input").count(), 0, "no textarea until a unit is clicked");
+
+    const thmUnit = s.page.locator('#block-theorem-1 .mx-lp-unit[data-unit-index="0"]');
+    await thmUnit.click();
+    const ta = thmUnit.locator("textarea.mx-lp-input");
+    await ta.waitFor({ state: "visible" });
+    const rawBefore = await ta.inputValue();
+    assert.ok(rawBefore.includes("Lagrange") || rawBefore.includes("Theorem"), rawBefore);
+
+    // Sibling blocks stay rendered while active unit shows raw Markdown+LaTeX
+    assert.equal(await s.page.locator("#block-definition-1 .katex").count() > 0, true);
+    assert.equal(await s.page.locator("#block-definition-1 textarea.mx-lp-input").count(), 0);
+
+    await ta.fill("**Theorem 1.3 (Updated).** Every subgroup has order dividing $x^3 + y^3$.");
+    await s.page.locator("#block-theorem-1 .mx-lp-math-preview .katex").first().waitFor({ state: "visible" });
+
+    // Escape commits and re-renders cleanly with KaTeX
+    await ta.press("Escape");
+    assert.equal(await s.page.locator(".mx-lp-input").count(), 0);
+    assert.ok((await s.page.locator("#block-theorem-1").textContent()).includes("Updated"));
+    assert.ok(await s.page.locator("#block-theorem-1 .katex").count() > 0);
+    assert.ok((await s.page.locator("#mx-source-data").textContent()).includes("x^3 + y^3"));
+
+    await s.page.click("#mx-edit-done");
+    assert.equal(await s.page.evaluate(() => document.body.classList.contains("mx-editing")), false);
+    await finish(s);
+  });
+
+  test("keyboard ArrowDown/ArrowUp, blank-line split, and Backspace merge work across units", async () => {
+    const s = await open(pages.plain);
+    await s.page.click("#mx-edit-toggle");
+
+    const beforeCount = await s.page.locator("#block-definition-1 .mx-lp-unit").count();
+    const defUnit = s.page.locator('#block-definition-1 .mx-lp-unit[data-unit-index="0"]');
+    await defUnit.click();
+    const ta = s.page.locator("textarea.mx-lp-input");
+    const orig = await ta.inputValue();
+
+    // Typing \n\n splits unit 0 into two units and focuses the new second unit
+    await ta.fill(orig + "\n\nSecond split paragraph.");
+    await s.page.waitForFunction((want) => {
+      const units = document.querySelectorAll("#block-definition-1 .mx-lp-unit");
+      return units.length === want && units[1].classList.contains("mx-lp-active");
+    }, beforeCount + 1);
+
+    // ArrowUp on line 0 of unit 1 moves back to unit 0
+    const activeTa = s.page.locator("textarea.mx-lp-input");
+    await activeTa.evaluate((el) => el.setSelectionRange(0, 0));
+    await activeTa.press("ArrowUp");
+    await s.page.waitForFunction(() => {
+      const u0 = document.querySelector('#block-definition-1 .mx-lp-unit[data-unit-index="0"]');
+      return u0 && u0.classList.contains("mx-lp-active");
+    });
+
+    // ArrowDown on last line moves to unit 1, and Backspace at 0 merges back
+    await s.page.locator("textarea.mx-lp-input").press("ArrowDown");
+    await s.page.waitForFunction(() => {
+      const u1 = document.querySelector('#block-definition-1 .mx-lp-unit[data-unit-index="1"]');
+      return u1 && u1.classList.contains("mx-lp-active");
+    });
+    const mergedTa = s.page.locator("textarea.mx-lp-input");
+    await mergedTa.evaluate((el) => el.setSelectionRange(0, 0));
+    await mergedTa.press("Backspace");
+    await s.page.waitForFunction(
+      (want) => document.querySelectorAll("#block-definition-1 .mx-lp-unit").length === want,
+      beforeCount,
+    );
+    assert.ok((await s.page.locator("textarea.mx-lp-input").inputValue()).includes("Second split paragraph."));
+
+    await finish(s);
+  });
+
+  test("standalone browser auto-saves draft to localStorage, supports undo/revert, and downloads valid HTML & md", async () => {
+    const s = await open(pages.plain);
+    await s.page.click("#mx-edit-toggle");
+
+    const headingUnit = s.page.locator('#sec-1 .mx-lp-unit[data-unit-index="0"]');
+    await headingUnit.click();
+    const ta = s.page.locator("textarea.mx-lp-input");
+    await ta.fill("# Edited Study Guide");
+    await ta.press("Escape");
+
+    // Undo and Redo work in standalone browser mode
+    await s.page.click("#mx-edit-undo");
+    assert.ok((await s.page.locator("#sec-1").textContent()).includes("Group Theory Notes"));
+    await s.page.click("#mx-edit-redo");
+    assert.ok((await s.page.locator("#sec-1").textContent()).includes("Edited Study Guide"));
+
+    // Wait for localStorage draft debounce (300ms)
+    await s.page.waitForFunction(() => {
+      return Object.keys(localStorage).some((k) => k.startsWith("mathia-edit-draft:"));
+    });
+
+    // Reloading restores draft and shows banner
+    await s.page.reload();
+    await s.page.locator("#mx-edit-banner").waitFor({ state: "visible" });
+    assert.ok((await s.page.locator("#sec-1").textContent()).includes("Edited Study Guide"));
+
+    await s.page.click("#mx-edit-toggle");
+
+    // Export .md downloads Markdown
+    const mdWait = s.page.waitForEvent("download");
+    await s.page.click("#mx-edit-export-md");
+    const mdDl = await mdWait;
+    assert.ok(mdDl.suggestedFilename().endsWith(".md"));
+    const mdText = readFileSync(await mdDl.path(), "utf8");
+    assert.ok(mdText.includes("# Edited Study Guide"));
+
+    // Download HTML creates self-preserving standalone HTML without duplicate chrome
+    const htmlWait = s.page.waitForEvent("download");
+    await s.page.click("#mx-edit-download-html");
+    const htmlDl = await htmlWait;
+    assert.ok(htmlDl.suggestedFilename().endsWith(".html"));
+    const outDir = mkdtempSync(join(tmpdir(), "mathia-edited-html-"));
+    try {
+      const savedPath = join(outDir, "edited.html");
+      const savedHtml = readFileSync(await htmlDl.path(), "utf8");
+      writeFileSync(savedPath, savedHtml);
+      assert.equal((savedHtml.match(/class="mx-map-switch"/g) || []).length, 0, "no runtime chrome baked in");
+      assert.equal(savedHtml.includes('id="mx-edit-bar"'), false, "no edit bar baked in");
+      assert.equal(savedHtml.includes('id="mx-edit-toggle"'), false, "no edit toggle baked in");
+      assert.ok(savedHtml.includes("Edited Study Guide"));
+
+      // Open the saved HTML in a fresh page and verify zero CSP violations & working Live Preview
+      const s2 = await open(pathToFileURL(savedPath).href);
+      assert.equal(await s2.page.locator("#mx-edit-bar").count(), 1);
+      assert.equal(await s2.page.locator("#mx-edit-toggle").count(), 1);
+      assert.ok((await s2.page.locator("#sec-1").textContent()).includes("Edited Study Guide"));
+      await s2.page.click("#mx-edit-toggle");
+      assert.equal(await s2.page.evaluate(() => document.body.classList.contains("mx-editing")), true);
+      await finish(s2);
+    } finally {
+      rmSync(outDir, { recursive: true, force: true });
+    }
+
+    // Revert restores baseline after editing again
+    await s.page.locator('#sec-1 .mx-lp-unit[data-unit-index="0"]').click();
+    await s.page.locator("textarea.mx-lp-input").fill("# Temporary Change");
+    await s.page.locator("textarea.mx-lp-input").press("Escape");
+    await s.page.click("#mx-edit-revert");
+    assert.ok((await s.page.locator("#sec-1").textContent()).includes("Edited Study Guide"));
+
+    await finish(s);
+  });
+
+  test("preserves embedded SVG figures and works in RTL Persian documents", async () => {
+    const sFig = await open(pages.figure);
+    const svgCountBefore = await sFig.page.locator("#mx-main svg").count();
+    assert.ok(svgCountBefore >= 1);
+    await sFig.page.click("#mx-edit-toggle");
+    const unit = sFig.page.locator('#mx-main section.mx-block .mx-lp-unit[data-unit-index="0"]').first();
+    await unit.click();
+    const ta = sFig.page.locator("textarea.mx-lp-input");
+    await ta.fill("Updated caption with $d(v) = 2$.");
+    await ta.press("Escape");
+    await sFig.page.click("#mx-edit-done");
+    assert.ok(await sFig.page.locator("#mx-main svg").count() >= 1, "SVG preserved across edit");
+    await finish(sFig);
+
+    const sFa = await open(pages.fa);
+    await sFa.page.click("#mx-edit-toggle");
+    const faUnit = sFa.page.locator("#mx-main .mx-lp-unit").first();
+    await faUnit.click();
+    const faTa = sFa.page.locator("textarea.mx-lp-input");
+    assert.equal(await faTa.getAttribute("dir"), "auto");
+    await faTa.press("Escape");
+    await finish(sFa);
   });
 });

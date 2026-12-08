@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "colors",
+  "description": "The Color Palette window: palette commands and window controls.",
+  "windows": ["colors"],
+  "permissions": [
+    "core:event:default",
+    "core:window:allow-close",
+    "allow-get-color-scheme",
+    "allow-set-color-scheme",
+    "allow-reset-color-scheme",
+    "allow-export-color-scheme",
+    "allow-import-color-scheme",
+    "allow-set-window-theme"
+  ]
+}

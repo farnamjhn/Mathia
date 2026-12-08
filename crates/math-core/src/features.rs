@@ -62,6 +62,224 @@ pub struct Features {
     pub continuation: bool,
 }
 
+/// Type alias for node-level static features.
+pub type NodeFeatures = Features;
+
+/// Exported JSON schema for `dump-features`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FeatureDump {
+    pub nodes: Vec<DumpNode>,
+    pub features: Vec<NodeFeatures>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bio_tags: Option<Vec<String>>,
+}
+
+/// A node representation serialized during `dump-features`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DumpNode {
+    pub index: usize,
+    pub kind: String,
+    pub flat_text: String,
+    pub char_len: usize,
+    pub env_span: Option<crate::model::EnvSpan>,
+}
+
+/// Dumps AST nodes and extracted static features for an input Markdown document.
+pub fn dump_features(markdown: &str, config: &ScoringConfig) -> FeatureDump {
+    dump_features_with_overrides(markdown, config, None)
+}
+
+/// Dumps AST nodes and extracted static features for an HTML document.
+///
+/// The cleaned HTML document is rendered back to Markdown first, so the
+/// dumped `nodes` and `features` describe the same AST the CRF sees.
+pub fn dump_features_from_html(
+    html: &str,
+    config: &ScoringConfig,
+    overrides: Option<&crate::classifier::ScopeOverrides>,
+) -> FeatureDump {
+    let analysis = crate::clean_html::analyze_html_detailed(html);
+    let markdown = crate::markdown::render(&analysis.document, None);
+    dump_features_with_overrides(&markdown, config, overrides)
+}
+
+/// Dumps AST nodes, extracted static features, and optionally resolved BIO tags
+/// with [`crate::classifier::ScopeOverrides`] applied.
+pub fn dump_features_with_overrides(
+    markdown: &str,
+    config: &ScoringConfig,
+    overrides: Option<&crate::classifier::ScopeOverrides>,
+) -> FeatureDump {
+    let normalized = crate::normalize::normalize_markdown(markdown);
+    let nodes = crate::parser::parse_markdown(&normalized);
+    let lexicon = Lexicon::new(config);
+    let mut dump_nodes = Vec::with_capacity(nodes.len());
+    let mut dump_features = Vec::with_capacity(nodes.len());
+    for (index, node) in nodes.iter().enumerate() {
+        let features = lexicon.extract(node);
+        let kind = match &node.kind {
+            crate::model::NodeKind::Paragraph => "paragraph",
+            crate::model::NodeKind::DisplayMath => "display_math",
+            crate::model::NodeKind::List => "list",
+            crate::model::NodeKind::ListItem => "list_item",
+            crate::model::NodeKind::Heading(_) => "heading",
+            crate::model::NodeKind::Quote => "quote",
+            crate::model::NodeKind::Rule => "rule",
+            crate::model::NodeKind::Table => "table",
+            crate::model::NodeKind::Code => "code",
+            crate::model::NodeKind::Other => "other",
+        }
+        .to_string();
+        dump_nodes.push(DumpNode {
+            index,
+            kind,
+            flat_text: node.flat.clone(),
+            char_len: node.flat.chars().count(),
+            env_span: node.env.clone(),
+        });
+        dump_features.push(features);
+    }
+    let bio_tags = overrides.map(|ov| {
+        let classifier = crate::classifier::HeuristicClassifier::new(config.clone());
+        let detailed = classifier.classify_detailed(&nodes, ov);
+        let mut tags = vec!["O".to_string(); nodes.len()];
+        for block in &detailed.blocks {
+            if block.kind.is_semantic() && block.span.start < nodes.len() {
+                tags[block.span.start] = format!("B-{}", block.kind.slug().to_uppercase());
+                let end = block.span.end.min(nodes.len());
+                for tag in &mut tags[block.span.start + 1..end] {
+                    *tag = format!("I-{}", block.kind.slug().to_uppercase());
+                }
+            }
+        }
+        tags
+    });
+    FeatureDump {
+        nodes: dump_nodes,
+        features: dump_features,
+        bio_tags,
+    }
+}
+
+/// Anonymized telemetry record capturing human corrections for continuous CRF training.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TelemetryEntry {
+    pub doc_id: String,
+    pub language: String,
+    #[serde(default)]
+    pub title: String,
+    pub nodes: Vec<DumpNode>,
+    pub features: Vec<NodeFeatures>,
+    pub bio_tags: Vec<String>,
+    #[serde(default)]
+    pub metadata: serde_json::Value,
+}
+
+/// Anonymizes nodes by stripping prose text while preserving structural signals
+/// (`kind`, `char_len`, `env_span`, and trailing colon for relational features).
+pub fn anonymize_dump_nodes(mut nodes: Vec<DumpNode>) -> Vec<DumpNode> {
+    for node in &mut nodes {
+        let ends_with_colon =
+            node.flat_text.trim().ends_with(':') || node.flat_text.trim().ends_with('：');
+        node.flat_text = if ends_with_colon {
+            ":".to_string()
+        } else {
+            String::new()
+        };
+    }
+    nodes
+}
+
+/// Detects whether text is predominantly Persian or English.
+pub fn detect_language(text: &str) -> &'static str {
+    let persian_count = text
+        .chars()
+        .filter(|&c| {
+            ('\u{0600}'..='\u{06FF}').contains(&c)
+                || ('\u{FB50}'..='\u{FDFF}').contains(&c)
+                || ('\u{FE70}'..='\u{FEFF}').contains(&c)
+        })
+        .count();
+    let non_ws = text.chars().filter(|c| !c.is_whitespace()).count();
+    if persian_count >= 5 || (non_ws > 0 && (persian_count as f32 / non_ws as f32) > 0.05) {
+        "fa"
+    } else {
+        "en"
+    }
+}
+
+/// Creates an anonymized [`TelemetryEntry`] from user overrides on a document.
+pub fn create_override_telemetry(
+    markdown: &str,
+    config: &ScoringConfig,
+    overrides: &crate::classifier::ScopeOverrides,
+) -> Option<TelemetryEntry> {
+    if overrides.is_empty() {
+        return None;
+    }
+    let dump = dump_features_with_overrides(markdown, config, Some(overrides));
+    let bio_tags = dump.bio_tags?;
+    let nodes = anonymize_dump_nodes(dump.nodes);
+    let language = detect_language(markdown).to_string();
+
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    for n in &nodes {
+        n.kind.hash(&mut hasher);
+        n.char_len.hash(&mut hasher);
+    }
+    for t in &bio_tags {
+        t.hash(&mut hasher);
+    }
+    let doc_id = format!("telemetry_{:016x}", hasher.finish());
+
+    Some(TelemetryEntry {
+        doc_id,
+        language,
+        title: String::new(),
+        nodes,
+        features: dump.features,
+        bio_tags,
+        metadata: serde_json::json!({
+            "source": "local_override_telemetry",
+        }),
+    })
+}
+
+/// Appends a [`TelemetryEntry`] as a JSON line to the target local JSONL file.
+///
+/// Entries are deduplicated by `doc_id`: the id is a hash of the anonymized
+/// structure and corrected BIO tags, so re-applying the same correction (or
+/// toggling it back and forth) does not append duplicate training rows.
+pub fn append_telemetry_entry(
+    path: &std::path::Path,
+    entry: &TelemetryEntry,
+) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    if path.is_file()
+        && let Ok(existing) = std::fs::read_to_string(path)
+        && existing.lines().any(|line| {
+            serde_json::from_str::<serde_json::Value>(line.trim())
+                .ok()
+                .and_then(|value| value.get("doc_id")?.as_str().map(str::to_owned))
+                .is_some_and(|id| id == entry.doc_id)
+        })
+    {
+        return Ok(());
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?;
+    use std::io::Write;
+    let json = serde_json::to_string(entry)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+    writeln!(file, "{json}")?;
+    Ok(())
+}
+
 /// The [`ScoringConfig`] word lists, folded once for matching.
 #[derive(Debug, Clone)]
 pub struct Lexicon {
@@ -481,5 +699,48 @@ mod tests {
             .lead
             .unwrap();
         assert!(hit.reference && !hit.labelled);
+    }
+
+    #[test]
+    fn dump_features_produces_consistent_schema() {
+        let md = "# Title\n\n**Theorem 1.** Let $G$ be a group.\n\n$$\\sum_{i=1}^n i$$\n";
+        let dump = dump_features(md, &ScoringConfig::default());
+        assert_eq!(dump.nodes.len(), 3);
+        assert_eq!(dump.features.len(), 3);
+        assert_eq!(dump.nodes[0].kind, "heading");
+        assert_eq!(dump.nodes[1].kind, "paragraph");
+        assert_eq!(dump.nodes[2].kind, "display_math");
+        assert!(dump.features[1].lead.is_some());
+        assert!(dump.bio_tags.is_none());
+
+        let mut ov = crate::classifier::ScopeOverrides::default();
+        ov.retype.insert(1.into(), BlockType::Lemma);
+        let dump_with_ov = dump_features_with_overrides(md, &ScoringConfig::default(), Some(&ov));
+        assert!(dump_with_ov.bio_tags.is_some());
+        let tags = dump_with_ov.bio_tags.unwrap();
+        assert_eq!(tags.len(), 3);
+        assert_eq!(tags[0], "O");
+        assert_eq!(tags[1], "B-LEMMA");
+        assert_eq!(tags[2], "I-LEMMA");
+    }
+
+    #[test]
+    fn dump_features_from_html_produces_valid_nodes_and_features() {
+        let html = "<html><body><h1>Groups</h1>\
+                    <p><strong>Theorem 1.</strong> Let $G$ be a finite group.</p>\
+                    <p>$$|G| = \\sum_{g \\in G} 1$$</p>\
+                    <p><strong>Proof.</strong> Count the elements.</p></body></html>";
+        let dump = dump_features_from_html(html, &ScoringConfig::default(), None);
+        assert!(!dump.nodes.is_empty());
+        assert_eq!(dump.nodes.len(), dump.features.len());
+        for (index, node) in dump.nodes.iter().enumerate() {
+            assert_eq!(node.index, index);
+            assert!(!node.kind.is_empty());
+            assert_eq!(node.char_len, node.flat_text.chars().count());
+        }
+        assert!(dump.nodes.iter().any(|n| n.kind == "heading"));
+        assert!(dump.nodes.iter().any(|n| n.kind == "display_math"));
+        assert!(dump.features.iter().any(|f| f.lead.is_some()));
+        assert!(dump.bio_tags.is_none());
     }
 }
