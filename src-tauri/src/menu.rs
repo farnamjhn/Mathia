@@ -1,9 +1,11 @@
+#![cfg(target_os = "macos")]
+
 use tauri::{
     AppHandle, Runtime,
     menu::{Menu, MenuBuilder, MenuItemBuilder, SubmenuBuilder},
 };
 
-/// Builds the native application menubar for Mathia (primarily for macOS).
+/// Builds the native macOS menu bar for Mathia.
 pub fn build_app_menu<R: Runtime>(
     app: &AppHandle<R>,
     recent_paths: &[std::path::PathBuf],
@@ -12,7 +14,6 @@ pub fn build_app_menu<R: Runtime>(
 ) -> tauri::Result<Menu<R>> {
     let mut builder = MenuBuilder::new(app);
 
-    #[cfg(target_os = "macos")]
     {
         let app_menu = SubmenuBuilder::new(app, "Mathia")
             .about(None)
