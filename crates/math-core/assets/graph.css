@@ -11,7 +11,7 @@
 .mx-graph-legend input { margin:0; accent-color:var(--mx-text); }
 .mx-graph-swatch { display:inline-block; width:9px; height:9px; border-radius:50%; }
 .mx-graph-status { margin-inline-start:auto; font:500 11.5px var(--mx-font-sans); color:var(--mx-gray-500); }
-.mx-graph-canvas { position:relative; flex:1; min-height:0; overflow:hidden; direction:ltr; touch-action:none; cursor:grab; background-image:radial-gradient(var(--mx-gray-200) 1px, transparent 1px); background-size:24px 24px; }
+.mx-graph-canvas { position:relative; flex:1; min-height:0; overflow:hidden; direction:ltr; touch-action:none; cursor:grab; }
 .mx-graph-canvas:active, .mx-graph-drag-active { cursor:grabbing; }
 .mx-graph-svg { display:block; width:100%; height:100%; }
 .mx-graph-link { stroke:var(--mx-gray-400); stroke-width:1; opacity:.5; }
