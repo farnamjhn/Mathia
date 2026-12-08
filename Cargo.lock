@@ -1971,7 +1971,7 @@ dependencies = [
 
 [[package]]
 name = "math-core"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "askama",
  "html5ever 0.39.0",
@@ -1985,7 +1985,7 @@ dependencies = [
 
 [[package]]
 name = "math-judge"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "math-core",
  "serde",
@@ -1995,7 +1995,7 @@ dependencies = [
 
 [[package]]
 name = "mathia"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "math-core",
  "math-judge",
@@ -2004,7 +2004,7 @@ dependencies = [
 
 [[package]]
 name = "mathia-app"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "math-core",
  "math-judge",
