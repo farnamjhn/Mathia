@@ -1233,30 +1233,59 @@ describe("deterministic mind map", () => {
 describe("obsidian-style graph", () => {
   test("renders every node, filters, and navigates into the document", async () => {
     const s = await open(pages.plain);
-    const total = await s.page.evaluate(() => {
+    const ids = await s.page.evaluate(() => {
       const walk = (node) => [node, ...node.children.flatMap(walk)];
-      return walk(window.Mathia.mindmap.tree).length;
+      const canvas = document.querySelector(".mx-graph-canvas canvas");
+      const context = canvas.getContext("2d");
+      const frame = { nodes: [], references: 0 };
+      window.graphFrame = frame;
+      const { clearRect, arc, stroke } = context;
+      context.clearRect = function (...args) {
+        frame.nodes = [];
+        frame.references = 0;
+        return clearRect.apply(this, args);
+      };
+      context.arc = function (x, y, ...args) {
+        const point = this.getTransform().transformPoint({ x, y });
+        frame.nodes.push({
+          x: point.x * canvas.clientWidth / canvas.width,
+          y: point.y * canvas.clientHeight / canvas.height,
+        });
+        return arc.call(this, x, y, ...args);
+      };
+      context.stroke = function (...args) {
+        if (this.getLineDash().length) frame.references++;
+        return stroke.apply(this, args);
+      };
+      return walk(window.Mathia.mindmap.tree).map((node) => node.id);
     });
     await s.page.getByRole("button", { name: "Graph", exact: true }).click();
     assert.equal(await s.page.locator("#mx-main").isVisible(), false);
     assert.equal(await s.page.locator(".mx-graph-panel").isVisible(), true);
-    assert.equal(await s.page.locator(".mx-graph-node").count(), total);
-    assert.ok(await s.page.locator(".mx-graph-link").count() >= total - 1);
-    assert.ok(await s.page.locator(".mx-graph-link.mx-graph-ref").count() >= 1, "cross-references stay distinct");
-    const positions = await s.page.locator(".mx-graph-node").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("transform")));
-    assert.equal(new Set(positions).size, total, "force layout separates every node");
+    const status = s.page.getByRole("status").and(s.page.locator(".mx-graph-status"));
+    const initial = await status.textContent();
+    const [, nodeCount, linkCount] = initial.match(/^(\d+) nodes · (\d+) links$/);
+    assert.equal(Number(nodeCount), ids.length);
+    assert.ok(Number(linkCount) >= ids.length - 1);
+    await s.page.waitForFunction((count) => window.graphFrame.nodes.length === count, ids.length);
+    const { nodes, references } = await s.page.evaluate(() => window.graphFrame);
+    assert.ok(references >= 1, "cross-references stay distinct");
+    assert.equal(new Set(nodes.map(({ x, y }) => `${x},${y}`)).size, ids.length);
 
     await s.page.locator(".mx-graph-search").fill("Lagrange");
-    assert.ok(await s.page.locator(".mx-graph-node.mx-graph-search-match").count() >= 1);
+    assert.match(await status.textContent(), new RegExp(`^[1-9]\\d* of ${ids.length} nodes$`));
     await s.page.locator(".mx-graph-search").fill("");
 
     const sections = s.page.getByRole("checkbox", { name: "Sections", exact: true });
     await sections.uncheck();
-    assert.equal(await s.page.locator('.mx-graph-node[data-graph-id="sec-1"]').isVisible(), false);
+    await s.page.waitForFunction((count) => window.graphFrame.nodes.length < count, ids.length);
     await sections.check();
-    assert.equal(await s.page.locator('.mx-graph-node[data-graph-id="sec-1"]').isVisible(), true);
+    await s.page.waitForFunction((count) => window.graphFrame.nodes.length === count, ids.length);
+    assert.equal(await status.textContent(), initial);
 
-    await s.page.locator('.mx-graph-node[data-graph-id="block-theorem-1"]').dispatchEvent("click");
+    const position = await s.page.evaluate((index) => window.graphFrame.nodes[index], ids.indexOf("block-theorem-1"));
+    assert.ok(position, "the theorem has a drawn node");
+    await s.page.locator(".mx-graph-canvas canvas").click({ position });
     assert.equal(await s.page.locator("#mx-main").isVisible(), true);
     assert.equal(await s.page.locator("#block-theorem-1").evaluate((el) => el.classList.contains("mathia-scroll-highlight")), true);
     await finish(s);

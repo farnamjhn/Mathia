@@ -2228,8 +2228,10 @@ mod tests {
 
     #[test]
     fn weighted_sum_tagger_is_selectable() {
-        let mut config = ScoringConfig::default();
-        config.tagger = TaggerModel::WeightedSum;
+        let config = ScoringConfig {
+            tagger: TaggerModel::WeightedSum,
+            ..ScoringConfig::default()
+        };
         let c = HeuristicClassifier::new(config);
         let blocks = c.classify(&parse_markdown(
             "**Theorem 1.** Statement.\n\nProof. Follows.",

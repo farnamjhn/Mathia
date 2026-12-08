@@ -54,7 +54,7 @@ pub(crate) fn link_references(blocks: &mut [SemanticBlock], lexicon: &Lexicon) {
         return;
     }
     // Match longer names first so "Cauchy-Schwarz Inequality" beats "Cauchy-Schwarz".
-    name_targets.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+    name_targets.sort_by_key(|target| std::cmp::Reverse(target.0.len()));
 
     for block in blocks.iter_mut().filter(|b| b.kind != BlockType::Heading) {
         // A block's own label or name is not a reference to itself.

@@ -518,7 +518,7 @@ fn compact(text: &str, first_sentence: bool) -> String {
 
 fn is_linkable_term(folded: &str) -> bool {
     let non_ws = folded.chars().filter(|c| !c.is_whitespace()).count();
-    let has_non_ascii = folded.chars().any(|c| !c.is_ascii());
+    let has_non_ascii = !folded.is_ascii();
     let min_len = if has_non_ascii { 3 } else { 4 };
     if non_ws < min_len || folded.chars().count() > 60 {
         return false;
@@ -667,8 +667,8 @@ fn detect_edges(doc: &Document, root: &MindMapNode) -> Vec<MindMapEdge> {
         }
     }
 
-    name_targets.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
-    def_terms.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+    name_targets.sort_by_key(|target| std::cmp::Reverse(target.0.len()));
+    def_terms.sort_by_key(|term| std::cmp::Reverse(term.0.len()));
 
     let index = EdgeIndex {
         valid_node_ids,

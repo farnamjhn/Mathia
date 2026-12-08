@@ -491,8 +491,10 @@ mod tests {
 
     #[test]
     fn tagger_model_round_trips_and_accepts_old_names() {
-        let mut config = ScoringConfig::default();
-        config.tagger = TaggerModel::WeightedSum;
+        let config = ScoringConfig {
+            tagger: TaggerModel::WeightedSum,
+            ..ScoringConfig::default()
+        };
         for format in [ConfigFormat::Toml, ConfigFormat::Json] {
             let text = config.serialize(format).unwrap();
             assert_eq!(ScoringConfig::parse(&text, format).unwrap(), config);

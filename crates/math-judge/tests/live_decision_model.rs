@@ -53,8 +53,11 @@ fn the_endpoint_answers_the_contract() {
 fn the_model_reviews_a_document() {
     let judge = ApiJudge::new(config());
     // Review every detected block, not just the low-confidence ones.
-    let mut scoring = ScoringConfig::default();
-    scoring.ml_confidence_threshold = 1e9;
+    let scoring = ScoringConfig {
+        tagger: math_core::TaggerModel::Crf,
+        ml_confidence_threshold: 1e9,
+        ..ScoringConfig::default()
+    };
 
     let (document, overrides, log) =
         analyze_with_judge_detailed(SAMPLE, &scoring, &judge, 4, ScopeOverrides::default());

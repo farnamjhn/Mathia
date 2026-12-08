@@ -826,7 +826,11 @@ mod tests {
 
     #[test]
     fn cache_answers_repeat_runs_without_the_model() {
-        let config = ScoringConfig::default();
+        let config = ScoringConfig {
+            tagger: math_core::TaggerModel::Crf,
+            ml_confidence_threshold: 1e9,
+            ..ScoringConfig::default()
+        };
         let judge = CachedJudge::new(Counting(Mutex::new(0)), "test-1");
         let (first, overrides, log) =
             analyze_with_judge_detailed(SAMPLE, &config, &judge, 8, ScopeOverrides::default());
@@ -919,7 +923,11 @@ mod tests {
         )
         .unwrap();
         let judge = CommandJudge::new("/bin/sh", vec![script.display().to_string()], "sh-1");
-        let config = ScoringConfig::default();
+        let config = ScoringConfig {
+            tagger: math_core::TaggerModel::Crf,
+            ml_confidence_threshold: 1e9,
+            ..ScoringConfig::default()
+        };
         let doc = math_core::analyze_with_judge(
             "Theorem 1. A.\n\nNote: this is just prose.",
             &config,
@@ -939,9 +947,7 @@ mod tests {
         let broken = CommandJudge::new(dir.join("missing"), Vec::new(), "none");
         // Force the (high-confidence) theorem to be reviewed so the missing
         // command is actually invoked and its error recorded.
-        let mut review_all = ScoringConfig::default();
-        review_all.ml_confidence_threshold = 1e9;
-        let doc = math_core::analyze_with_judge("Theorem 1. A.", &review_all, &broken, 4);
+        let doc = math_core::analyze_with_judge("Theorem 1. A.", &config, &broken, 4);
         assert_eq!(doc.blocks[0].kind, BlockType::Theorem);
         assert_eq!(broken.errors().len(), 1);
         std::fs::remove_dir_all(&dir).unwrap();
