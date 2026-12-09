@@ -40,14 +40,35 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import os, tomllib
+          import os, re, sys
+
           tag = os.environ["GITHUB_REF_NAME"]
-          version = tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"]
+
+          # Parse the version by hand: the Linux runner uses Python 3.10, which
+          # has no tomllib, and tomli is not installed there either.
+          text = open("Cargo.toml", encoding="utf-8").read()
+          section = re.search(
+              r"^\[workspace\.package\](.*?)(?=^\[|\Z)",
+              text,
+              re.MULTILINE | re.DOTALL,
+          )
+          if not section:
+              sys.exit("::error::Cargo.toml has no [workspace.package] section")
+          version_match = re.search(
+              r'^version\s*=\s*"([^"]+)"', section.group(1), re.MULTILINE
+          )
+          if not version_match:
+              sys.exit("::error::[workspace.package] has no version field")
+          version = version_match.group(1)
 
           def norm(value):
               parts = (value[1:] if value.startswith("v") else value).split(".")
-              parts += ["0"] * (3 - len(parts))
-              return tuple(int(part) for part in parts[:3])
+              numbers = []
+              for part in parts[:3]:
+                  match = re.match(r"\d+", part)
+                  numbers.append(int(match.group()) if match else 0)
+              numbers += [0] * (3 - len(numbers))
+              return tuple(numbers)
 
           if norm(tag) != norm(version):
               raise SystemExit(

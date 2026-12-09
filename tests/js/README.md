@@ -38,11 +38,6 @@ How it works (`harness.mjs`):
   `on*` attributes pass `{ hostileSvg: true }`, because Chrome reports the blocked handler
   while parsing it (`script-src-attr`), which is the policy doing its job.
 
-`../stress_m1.mjs` is an older, dependency-free script (raw DevTools protocol plus a local
-streaming server on port 9999) that exercises real chunked streaming and aborts of the Ask
-panel. It expects `target/algebra_en_ai.html` and `target/analysis_fa_ai.html` built with
-`--ai --ai-custom mock=http://127.0.0.1:9999/v1`.
-
 Pointer interactions also have a browser-independent runtime test:
 
 ```sh

@@ -7,7 +7,7 @@ license.workspace = true
 authors.workspace = true
 
 [build-dependencies]
-tauri-build = "2"
+tauri-build = { version = "2", features = [] }
 
 [dependencies]
 # KaTeX and Vazirmatn are always bundled: the app has no --katex-dir and
@@ -16,12 +16,11 @@ math-judge.workspace = true
 math-core = { workspace = true, features = ["bundled-katex", "bundled-fonts"] }
 serde.workspace = true
 serde_json.workspace = true
-tauri = "2"
+tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-updater = "2"
 
-# Dock icon that follows the macOS icon appearance (src/dock.rs).
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", features = ["NSAppearance", "NSApplication", "NSControl", "NSDockTile", "NSImage", "NSImageView", "NSResponder", "NSView", "NSWindow"] }
-objc2-foundation = { version = "0.3", features = ["NSArray", "NSData", "NSString", "NSUserDefaults"] }
+objc2-app-kit = { version = "0.3", features = ["NSAppearance", "NSApplication", "NSImage", "NSResponder", "NSView", "NSWindow"] }
+objc2-foundation = { version = "0.3", features = ["NSData"] }
