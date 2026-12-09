@@ -11,7 +11,6 @@
 
 mod colors;
 mod decision;
-mod dock;
 mod menu;
 mod session;
 mod theme;
@@ -24,7 +23,7 @@ use math_core::{
     COLOR_FIELDS, ColorField, ColorScheme, ConfigFormat, ScopeOverrides, ScoringConfig,
 };
 use tauri::{
-    AppHandle, DragDropEvent, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder,
+    AppHandle, DragDropEvent, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder,
     WindowEvent,
 };
 use tauri_plugin_dialog::DialogExt;
@@ -1071,11 +1070,28 @@ async fn install_update(app: AppHandle) -> Result<(), String> {
     update::install(&app).await
 }
 
+#[cfg(target_os = "macos")]
+fn set_app_icon() {
+    use objc2::AllocAnyThread;
+    use objc2_app_kit::{NSApplication, NSImage};
+    use objc2_foundation::{MainThreadMarker, NSData};
+
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let data = NSData::with_bytes(include_bytes!("../icons/icon.png"));
+    let Some(image) = NSImage::initWithData(NSImage::alloc(), &data) else {
+        return;
+    };
+    let app = NSApplication::sharedApplication(mtm);
+    unsafe {
+        app.setApplicationIconImage(Some(&image));
+    }
+}
+
 fn main() {
-    // A development launch starts from a raw executable, so macOS initially
-    // assigns it the generic `exec` icon. Initializing AppKit and replacing
-    // that icon before Tauri builds its event loop prevents that first flash.
-    dock::refresh(None);
+    #[cfg(target_os = "macos")]
+    set_app_icon();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -1130,11 +1146,6 @@ fn main() {
                     let _ = app.set_menu(m);
                 }
             }
-            // Tauri assigns a static raster icon in dev builds, and the bundle
-            // icon is fixed at rest; keep the running tile on the user's icon
-            // style and follow later changes in System Settings.
-            dock::refresh(None);
-            dock::spawn_watcher(app.handle().clone());
             // Dev builds must never replace themselves with a downloaded
             // release, so the automatic check only runs in release builds.
             #[cfg(not(debug_assertions))]
@@ -1144,11 +1155,7 @@ fn main() {
         .on_window_event(|window, event| {
             match event {
                 WindowEvent::ThemeChanged(theme) => {
-                    dock::sync(Some(*theme));
                     theme::sync_os_content_appearance(window, *theme);
-                }
-                WindowEvent::Focused(_) => {
-                    dock::sync(None);
                 }
                 #[cfg(target_os = "macos")]
                 WindowEvent::CloseRequested { api, .. } => {
@@ -1215,28 +1222,18 @@ fn main() {
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Mathia")
-        .run(|_app_handle, event| match event {
-            RunEvent::Ready => {
-                // In dev builds on macOS, Tauri sets its raster icon right
-                // after `setup` returns, before emitting `RunEvent::Ready`, so
-                // apply ours again here.
-                dock::refresh(None);
-            }
-            RunEvent::Resumed => {
-                dock::sync(None);
-            }
+        .run(|_app_handle, _event| {
             #[cfg(target_os = "macos")]
-            RunEvent::Reopen {
-                has_visible_windows,
-                ..
-            } => {
-                if !has_visible_windows && let Some(window) = _app_handle.get_webview_window("main")
-                {
-                    let _ = window.show();
-                    let _ = window.set_focus();
+            if matches!(
+                _event,
+                tauri::RunEvent::Reopen {
+                    has_visible_windows: false,
+                    ..
                 }
-                dock::refresh(None);
+            ) && let Some(window) = _app_handle.get_webview_window("main")
+            {
+                let _ = window.show();
+                let _ = window.set_focus();
             }
-            _ => {}
         });
 }
