@@ -17,21 +17,27 @@ from pathlib import Path
 
 def is_nsis(name: str) -> bool:
     lower = name.lower()
-    return lower.endswith("setup.exe.zip") or lower.endswith(".nsis.zip")
+    return lower.endswith("setup.exe")
 
 
-def platform_for(name: str):
+def platform_for(target: str, name: str):
+    """Maps a signed artifact to its Tauri platform key.
+
+    The macOS updater archive is always called ``<Product>.app.tar.gz``, so the
+    architecture has to come from the artifact directory, which is named after
+    the target triple.
+    """
     lower = name.lower()
     if lower.endswith(".app.tar.gz"):
-        if "aarch64" in lower or "arm64" in lower:
-            return "darwin-aarch64"
-        if "x64" in lower or "x86_64" in lower:
-            return "darwin-x86_64"
+        if "aarch64" in target or "arm64" in target:
+            return "darwin-aarch64", "aarch64"
+        if "x86_64" in target or "x64" in target:
+            return "darwin-x86_64", "x64"
         return None
-    if lower.endswith(".appimage.tar.gz"):
-        return "linux-x86_64"
-    if is_nsis(lower) or lower.endswith(".msi.zip"):
-        return "windows-x86_64"
+    if lower.endswith(".appimage"):
+        return "linux-x86_64", None
+    if is_nsis(lower) or lower.endswith(".msi"):
+        return "windows-x86_64", None
     return None
 
 
@@ -54,9 +60,21 @@ def main() -> int:
         artifact = sig.with_suffix("")
         if not artifact.is_file():
             continue
-        key = platform_for(artifact.name)
-        if key is None:
+        rel = artifact.relative_to(root)
+        target = rel.parts[0] if len(rel.parts) > 1 else ""
+        mapped = platform_for(target, artifact.name)
+        if mapped is None:
             continue
+        key, arch = mapped
+        if arch is not None:
+            # Both macOS builds produce `Mathia.app.tar.gz`; give each a unique
+            # name so they can share one release. The signature covers the file
+            # contents, so renaming keeps it valid.
+            renamed = artifact.with_name(f"Mathia_{version}_{arch}.app.tar.gz")
+            if renamed != artifact:
+                artifact.rename(renamed)
+                sig.rename(renamed.with_name(renamed.name + ".sig"))
+            artifact, sig = renamed, renamed.with_name(renamed.name + ".sig")
         signature = sig.read_text(encoding="utf-8").strip()
         if not signature:
             continue
