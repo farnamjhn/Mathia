@@ -287,6 +287,16 @@ In the desktop app the same drag also offers **Expand block**, which grows the l
 the selection over the text it covers — the usual fix when a proof or a remark continued as
 plain paragraphs. See [Desktop App](#desktop-app).
 
+### Code Blocks
+
+Fenced code blocks and inline code render as `<pre><code>` and `<code>` in the compiled
+HTML. Fenced blocks are syntax-highlighted at compile time for Rust, Python,
+JavaScript/TypeScript, C/C++/Java/C#/Swift/Kotlin, Go, Bash, SQL, JSON, TOML, YAML,
+HTML/XML, and CSS, with a plain escaped fallback for unknown languages. Highlighting is
+emitted as token spans in the HTML itself, so it works offline, needs no script, and keeps
+the page's Content-Security-Policy intact; the code text is preserved exactly for
+copy/paste and search.
+
 ### Desktop App
 
 Open a Markdown file (or drop one on the window, or pass it as an argument) to see the

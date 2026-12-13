@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use pulldown_cmark::{CowStr, Event, Options, Parser, Tag, TagEnd, html};
+use pulldown_cmark::{CodeBlockKind, CowStr, Event, Options, Parser, Tag, TagEnd, html};
 
 use crate::model::{BlockType, EnvSpan, ListInfo, MathSpan, Node, NodeKind};
 use crate::normalize::{Zone, begin_at, zones};
@@ -306,6 +306,21 @@ fn build(events: Vec<Event>, source: Range<usize>) -> Node {
         kind = NodeKind::DisplayMath;
     }
 
+    if kind == NodeKind::Code {
+        let (language, code) = code_block_parts(&events);
+        return Node {
+            kind,
+            text,
+            flat,
+            math,
+            leading_emphasis,
+            html: crate::highlight::render_block(&language, &code),
+            source,
+            env: None,
+            list: None,
+        };
+    }
+
     let mut out = String::new();
     if matches!(kind, NodeKind::Heading(_)) && events.len() >= 2 {
         let inner = events[1..events.len() - 1].iter().cloned();
@@ -325,6 +340,22 @@ fn build(events: Vec<Event>, source: Range<usize>) -> Node {
         env: None,
         list: None,
     }
+}
+
+/// The fence info string and raw text of a fenced/indented code block.
+fn code_block_parts(events: &[Event]) -> (String, String) {
+    let mut language = String::new();
+    let mut code = String::new();
+    for event in events {
+        match event {
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) => {
+                language = info.split_whitespace().next().unwrap_or("").to_string();
+            }
+            Event::Text(text) => code.push_str(text),
+            _ => {}
+        }
+    }
+    (language, code)
 }
 
 #[cfg(test)]
@@ -421,5 +452,24 @@ mod tests {
         let nodes = parse_markdown("برای $a_i * b_j * c_k$ داریم $x_1 _ y_2$.");
         assert_eq!(nodes[0].math[0].latex, "a_i * b_j * c_k");
         assert!(!nodes[0].html.contains("<em>"));
+    }
+
+    #[test]
+    fn fenced_code_is_highlighted_and_keeps_its_text() {
+        let nodes = parse_markdown("```rust\nlet x = 1; // note\n```\n");
+        assert_eq!(nodes.len(), 1);
+        let node = &nodes[0];
+        assert_eq!(node.kind, NodeKind::Code);
+        assert!(node.html.contains("class=\"mx-code\" data-lang=\"rust\""));
+        assert!(node.html.contains("<span class=\"tok-kw\">let</span>"));
+        assert!(node.html.contains("<span class=\"tok-com\">// note</span>"));
+        assert_eq!(node.text.trim(), "let x = 1; // note");
+    }
+
+    #[test]
+    fn code_content_is_escaped_not_executed() {
+        let nodes = parse_markdown("```html\n<script>alert(1)</script>\n```\n");
+        assert!(!nodes[0].html.contains("<script"));
+        assert!(nodes[0].html.contains("&lt;"));
     }
 }

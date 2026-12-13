@@ -139,6 +139,17 @@ a.mx-ref { text-decoration-style:dotted; text-decoration-color:var(--mx-gray-400
 pre, code { direction:ltr; unicode-bidi:isolate; font-family:var(--mx-font-mono); font-size:.9em; }
 code { padding:1px 6px; border:1px solid var(--mx-border); border-radius:4px; background:var(--mx-gray-100); color:var(--mx-text); }
 pre { padding:16px 18px; overflow-x:auto; background:var(--mx-code-bg); border:1px solid var(--mx-border); border-radius:8px; color:var(--mx-code-fg); text-align:left; } pre code { padding:0; border:0; background:transparent; color:inherit; }
+/* Syntax highlighting: compile-time token spans inside fenced code blocks. */
+pre.mx-code { position:relative; }
+pre.mx-code[data-lang] { padding-top:30px; }
+pre.mx-code[data-lang]::before { content:attr(data-lang); position:absolute; inset-block-start:6px; inset-inline-end:10px; font:600 10px var(--mx-font-mono); letter-spacing:.04em; text-transform:uppercase; color:var(--mx-code-fg); opacity:.45; pointer-events:none; }
+.tok-com { color:#7f8c98; font-style:italic; }
+.tok-kw, .tok-pre { color:#c792ea; }
+.tok-str { color:#a5d6a7; }
+.tok-num { color:#f78c6c; }
+.tok-lit, .tok-attr { color:#ffcb6b; }
+.tok-type, .tok-fn { color:#82aaff; }
+.tok-tag { color:#f07178; }
 table { margin:1em auto; border-collapse:collapse; font-family:var(--mx-font-mono); font-size:13px; text-align:center; } th, td { padding:8px 12px; border:1px solid var(--mx-border); } th { background:var(--mx-bg-secondary); color:var(--mx-text); font-weight:700; }
 blockquote { margin:1em 0; padding:10px 14px; border:1px solid var(--mx-border); border-inline-start:3px solid var(--mx-text); border-radius:6px; background:var(--mx-bg-secondary); color:var(--mx-gray-700); } img { max-width:100%; }
 @media (max-width:59.99rem) { .mx-toc { z-index:2; box-shadow:0 0 2rem rgb(0 0 0 / .2); } .mx-toc-toggle { inset-inline-start:18px; } .mx-main { padding:72px 18px 48px; } }
@@ -157,6 +168,10 @@ blockquote { margin:1em 0; padding:10px 14px; border:1px solid var(--mx-border);
   .mx-block:target { box-shadow:none; }
   .math-display { break-inside:avoid; overflow:visible; background:none; border:0; padding:0; }
   pre { white-space:pre-wrap; }
+  pre.mx-code[data-lang]::before { display:none; }
+  .tok-com { color:#6b7280; } .tok-kw, .tok-pre { color:#7c3aed; } .tok-str { color:#047857; }
+  .tok-num { color:#b45309; } .tok-lit, .tok-attr { color:#b45309; } .tok-type, .tok-fn { color:#1d4ed8; }
+  .tok-tag { color:#be123c; }
   a, a.mx-ref { text-decoration:none; }
   p { orphans:3; widows:3; }
 }

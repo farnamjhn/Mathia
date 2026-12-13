@@ -14,6 +14,7 @@ mod crossref;
 mod dom;
 pub mod error;
 pub mod features;
+mod highlight;
 pub mod html;
 mod html_import;
 pub mod markdown;
