@@ -151,9 +151,19 @@ impl HeuristicTagger {
     }
 
     pub fn score_node_with_features(&self, node: &Node, features: &Features) -> NodeScore {
+        let mut features = features.clone();
+        if matches!(node.kind, NodeKind::Heading(_))
+            && let Some(lead) = &mut features.lead
+            && lead.number.is_some()
+            && !lead.reference
+            && !lead.labelled
+        {
+            features.emphasized = true;
+            lead.body_empty = true;
+        }
         let scores: Vec<(BlockType, f32)> = BlockType::SEMANTIC
             .iter()
-            .map(|&kind| (kind, self.score(features, kind)))
+            .map(|&kind| (kind, self.score(&features, kind)))
             .collect();
         let mut best = (BlockType::Theorem, f32::MIN);
         for &(kind, s) in &scores {
@@ -167,7 +177,7 @@ impl HeuristicTagger {
         );
         NodeScore {
             opens: can_open && best.1 >= self.config.threshold,
-            features: features.clone(),
+            features,
             scores,
             best,
         }
@@ -321,7 +331,20 @@ impl SequenceTagger for HeuristicTagger {
                 continue;
             }
 
-            let limit = (i + 1..n).find(|&j| boundary(j)).unwrap_or(n);
+            let next_boundary = (i + 1..n).find(|&j| boundary(j)).unwrap_or(n);
+            let limit = if prev_statement
+                && !base_opens(i)
+                && next_boundary < n
+                && !env_first[next_boundary]
+                && !is_heading(next_boundary)
+                && scores[next_boundary].best.0 == BlockType::Proof
+                && scores[next_boundary].features.lead.is_none()
+                && scores[next_boundary].features.qed
+            {
+                next_boundary + 1
+            } else {
+                next_boundary
+            };
             let at_limit = if limit == n {
                 EndReason::EndOfDocument
             } else if base_opens(limit) {
@@ -392,7 +415,7 @@ impl SequenceTagger for HeuristicTagger {
                 i = natural;
             } else {
                 prev_statement = false;
-                i = limit;
+                i = next_boundary;
             }
         }
 

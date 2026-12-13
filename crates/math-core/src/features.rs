@@ -371,7 +371,7 @@ impl Lexicon {
             .sum();
 
         let qed_tail = tail(low_flat.trim_end(), QED_TAIL_CHARS);
-        let has = |cues: &[String]| cues.iter().any(|c| low_flat.contains(c.as_str()));
+        let has = |cues: &[String]| cues.iter().any(|cue| contains_cue(&low_flat, cue));
         let lead_text = low_text.trim_start();
 
         Features {
@@ -381,7 +381,7 @@ impl Lexicon {
             math_density: (math_share / MATH_SATURATION).min(1.0),
             logic_count,
             logic_density: (logic_count as f32 / LOGIC_SATURATION).min(1.0),
-            qed: self.qed.iter().any(|m| qed_tail.contains(m.as_str())),
+            qed: self.qed.iter().any(|marker| contains_cue(qed_tail, marker)),
             definitional: has(&self.definitional),
             proof_cue: has(&self.proof_cues),
             statement_cue: has(&self.statement_cues),
@@ -512,6 +512,16 @@ pub(crate) fn scan_number(chars: &[char], mut p: usize) -> usize {
         p += 1;
     }
     p
+}
+
+fn contains_cue(text: &str, cue: &str) -> bool {
+    if cue.starts_with('\\') {
+        count_symbol(text, cue) > 0
+    } else if cue.starts_with(char::is_alphanumeric) && cue.ends_with(char::is_alphanumeric) {
+        contains_word(text, cue)
+    } else {
+        !cue.is_empty() && text.contains(cue)
+    }
 }
 
 /// Occurrences of `symbol`; a `\command` must not run on into more letters

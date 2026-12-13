@@ -1727,6 +1727,39 @@ mod tests {
     }
 
     #[test]
+    fn weighted_numbered_heading_takes_its_body() {
+        for heading in [
+            "## Theorem 2.1 Mean value theorem",
+            "## قضیه ۲.۱ مقدار میانگین",
+        ] {
+            let blocks = classify(&format!(
+                "{heading}\n\nEvery function has this property.\n\nDiscussion."
+            ));
+            assert_eq!(kinds(&blocks), [BlockType::Theorem, BlockType::Text]);
+            assert_eq!(blocks[0].span, 0..2);
+        }
+        assert!(!best("## Theorem 2 is useful").opens);
+    }
+
+    #[test]
+    fn weighted_ignores_embedded_cues() {
+        assert!(!best("Theorem 2 differs from the previous result.").opens);
+        let classifier = BlockClassifier::default();
+        let score = |text: &str| classifier.weighted().score_node(&parse_markdown(text)[0]);
+        assert!(!score("Theorem differences are discussed here.").opens);
+        assert!(score("Theorem A holds iff B holds.").opens);
+    }
+
+    #[test]
+    fn weighted_implicit_proof_includes_a_high_scoring_conclusion() {
+        let blocks =
+            classify("Lemma 1. Statement.\n\nSuppose $x > 0$.\n\nAssume $a ⇒ b ⇒ c ⇒ d$. □");
+        assert_eq!(kinds(&blocks), [BlockType::Lemma, BlockType::Proof]);
+        assert_eq!(blocks[1].span, 1..3);
+        assert_eq!(blocks[1].end, EndReason::Qed);
+    }
+
+    #[test]
     fn keywordless_proof_after_a_statement() {
         let blocks = classify(
             "Lemma 1. Every $x > 0$ has a square root.\n\n\
