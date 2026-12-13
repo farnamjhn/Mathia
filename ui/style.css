@@ -573,13 +573,11 @@ body.platform-mac .win-menubar { display: none !important; }
 
 .brand:disabled { cursor: default; opacity: 0.55; box-shadow: none; }
 
-.brand .mathia-logo,
-.welcome-logo .mathia-logo,
-.loading-logo .mathia-logo { display: block; }
+.brand img,
+.welcome-logo img,
+.loading-logo img { display: block; pointer-events: none; -webkit-user-drag: none; }
 
-.mathia-logo rect { fill: var(--nb-surface); stroke: var(--nb-border); }
-.mathia-logo path { stroke: var(--nb-ink); }
-.mathia-logo circle { fill: var(--nb-ink); }
+.brand img { width: 24px; height: 24px; }
 
 .doc-name {
   min-width: 3em;
