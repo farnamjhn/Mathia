@@ -56,7 +56,6 @@
     copyContinuationPrompt: $("copy-continuation-prompt"),
     orderPromptBtn: $("order-prompt-btn"),
     viewPrompt: $("view-prompt"), promptText: $("prompt-text"),
-    promptContinuation: $("prompt-continuation"),
     copyPrompt: $("copy-prompt"), copyPromptEmpty: $("copy-prompt-empty"),
     exportFolder: $("export-folder"),
     exportMarkdown: $("export-markdown"),
@@ -227,8 +226,8 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
   /** Whether Obsidian-style Live Preview editing is active inside the iframe. */
   let liveEditMode = false;
   let editSaveChain = Promise.resolve();
-  let initialPromptText = el.promptText ? el.promptText.value : "";
-  let continuationPromptText = el.promptContinuation ? el.promptContinuation.value : "";
+  const { initial: initialPromptText, continuation: continuationPromptText } = window.mathiaPrompts;
+  el.promptText.value = initialPromptText;
   let promptMode = "initial";
 
   function emptyOverrides() {
