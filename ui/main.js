@@ -64,6 +64,8 @@
     fixMarkdown: $("fix-markdown"),
     exportPdf: $("export-pdf"),
     recent: $("recent"), recentList: $("recent-list"), recentClear: $("recent-clear"),
+    recentEmpty: $("recent-empty"),
+    sampleSpectral: $("sample-spectral"), samplePersian: $("sample-persian"),
     recentWrap: $("recent-wrap"), recentButton: $("recent-button"), recentMenu: $("recent-menu"),
     winMenubar: $("win-menubar"),
     aboutDialog: $("about-dialog"), aboutClose: $("about-close"),
@@ -124,6 +126,65 @@
     "theorem", "lemma", "proposition", "corollary", "definition", "proof",
     "example", "remark", "exercise", "solution", "claim", "notation",
   ];
+  /** Ready-to-compile sample note sets shown on the welcome screen. */
+  const SAMPLE_DOCUMENTS = {
+    spectral: {
+      name: "Linear Algebra — Inner Products & Spectral Theorem.md",
+      content: String.raw`# Chapter 4: Inner Product Spaces & Spectral Theory
+
+**Definition 4.1 (Inner Product).** Let $V$ be a vector space over $F \in \{\mathbb{R}, \mathbb{C}\}$. An *inner product* on $V$ is a map $\langle \cdot, \cdot \rangle : V \times V \to F$ satisfying linearity in the first slot, conjugate symmetry $\langle u, v \rangle = \overline{\langle v, u \rangle}$, and positive-definiteness: $\langle v, v \rangle > 0$ for every $v \neq 0$.
+
+**Notation.** For any $v \in V$, the induced norm is $\lVert v \rVert = \sqrt{\langle v, v \rangle}$. Two vectors $u, v \in V$ are *orthogonal* (written $u \perp v$) whenever $\langle u, v \rangle = 0$.
+
+**Theorem 4.2 (Cauchy–Schwarz Inequality).** For all vectors $u, v \in V$, we have
+
+$$ \lvert \langle u, v \rangle \rvert \leq \lVert u \rVert \lVert v \rVert \tag{4.1} $$
+
+with equality if and only if $u$ and $v$ are linearly dependent.
+
+**Proof.** If $v = 0$, both sides equal $0$ and the pair is linearly dependent. Suppose $v \neq 0$ and set $\lambda = \frac{\langle u, v \rangle}{\lVert v \rVert^2}$. Then $0 \leq \lVert u - \lambda v \rVert^2 = \langle u - \lambda v, u - \lambda v \rangle$, which expands to
+
+$$ 0 \leq \lVert u \rVert^2 - \frac{\lvert \langle u, v \rangle \rvert^2}{\lVert v \rVert^2}. $$
+
+Multiplying by $\lVert v \rVert^2$ and taking square roots yields $\lvert \langle u, v \rangle \rvert \leq \lVert u \rVert \lVert v \rVert$, with equality precisely when $u - \lambda v = 0$. $\blacksquare$
+
+## 4.2 Self-Adjoint Operators
+
+**Lemma 4.3.** Every eigenvalue of a self-adjoint operator $T = T^*$ on a finite-dimensional inner product space is real, and eigenvectors corresponding to distinct eigenvalues are orthogonal.
+
+**Proof.** Let $Tv = \lambda v$ with $v \neq 0$. Then $\lambda \lVert v \rVert^2 = \langle Tv, v \rangle = \langle v, T^* v \rangle = \langle v, Tv \rangle = \overline{\lambda} \lVert v \rVert^2$, so $\lambda = \overline{\lambda} \in \mathbb{R}$. $\blacksquare$
+
+**Theorem 4.4 (Real Spectral Theorem).** Let $V$ be a finite-dimensional real inner product space and $T \in \mathcal{L}(V)$ be self-adjoint. Then $V$ admits an orthonormal basis consisting entirely of eigenvectors of $T$.
+
+**Example 4.5.** Consider the symmetric matrix $A = \begin{pmatrix} 2 & 1 \\ 1 & 2 \end{pmatrix}$ on $\mathbb{R}^2$. Its characteristic polynomial is $(\lambda - 3)(\lambda - 1) = 0$, giving orthonormal eigenvectors $\frac{1}{\sqrt{2}}(1, 1)^T$ and $\frac{1}{\sqrt{2}}(1, -1)^T$.
+
+**Remark.** In infinite-dimensional Hilbert spaces, compact self-adjoint operators still admit a countable orthonormal eigenbasis, though bounded self-adjoint operators in general require spectral measures.
+
+**Exercise 4.6.** Show that if $P \in \mathcal{L}(V)$ satisfies $P^2 = P$ and $P^* = P$, then $V = \operatorname{range}(P) \oplus \operatorname{null}(P)$ is an orthogonal direct sum.
+
+**Solution.** For any $u \in \operatorname{range}(P)$ and $w \in \operatorname{null}(P)$, write $u = Px$. Then $\langle u, w \rangle = \langle Px, w \rangle = \langle x, P^* w \rangle = \langle x, Pw \rangle = 0$. Since every $v \in V$ decomposes as $v = Pv + (v - Pv)$ with $P(v - Pv) = 0$, the direct sum is orthogonal.`,
+    },
+    persian: {
+      name: "فضاهای برداری و احتمال — Persian & English Notes.md",
+      content: String.raw`## ۵.۱ فضاهای برداری
+
+**تعریف ۵.۱.** فرض کنید $F$ یک میدان باشد. مجموعهٔ $V$ را یک *فضای برداری* روی $F$ گوییم هرگاه برای هر $u, v \in V$ و $a \in F$ داشته باشیم
+
+$$ u + v \in V, \quad a v \in V. \tag{5.1} $$
+
+**قضیه ۵.۳ (محک زیرفضا).** اگر $W \subseteq V$ ناتهی و نسبت به جمع و ضرب اسکالر بسته باشد، آنگاه $W$ یک زیرفضای $V$ است.
+
+**اثبات.** فرض کنید $w \in W$. چون $W$ نسبت به ضرب اسکالر بسته است، $0 = 0 \cdot w \in W$ و همچنین $-w = (-1) \cdot w \in W$. سایر اصول فضای برداری از $V$ به ارث می‌رسند. $\blacksquare$
+
+**Lemma 5.4 (Replacement).** If $\{v_1, \dots, v_n\}$ spans $V$ and $\{u_1, \dots, u_m\}$ is linearly independent, then $m \leq n$.
+
+**مثال ۵.۵.** اگر $S = \{1, 2, 3\}$ و $E = \{2\}$، آن‌گاه $P(E) = \frac{1}{3}$ و $P(E^c) = 1 - P(E) = \frac{2}{3}$.
+
+**نکته.** همیشه توجه کنید که زیرمجموعهٔ تهی نمی‌تواند یک زیرفضای برداری باشد زیرا بردار صفر $0 \in W$ وجود ندارد.
+
+**تمرین ۵.۶.** نشان دهید مجموعهٔ ماتریس‌های متقارن $n \times n$ روی $\mathbb{R}$ یک زیرفضای برداری با بُعد $\frac{n(n+1)}{2}$ است.`,
+    },
+  };
   /** How often the open file is checked for changes made elsewhere (ms). */
   const WATCH_INTERVAL = 1000;
 
@@ -525,6 +586,9 @@
       } else if (source.path) {
         name = customTitle || fileName(source.path);
         tooltip = source.path;
+      } else if (source.text) {
+        name = customTitle || "Sample note set";
+        tooltip = "Sample note set";
       }
       document.title = name + " — Mathia";
       el.docName.textContent = name;
@@ -584,6 +648,31 @@
   async function openPath(path) {
     source = { path };
     customTitle = null;
+    selected = null;
+    selectedStart = null;
+    analysis = null;
+    stamp = null;
+    overrides = emptyOverrides();
+    setLiveEditState(false);
+    resetHistory();
+    view = "all";
+    typeFilter = "all";
+    typeFilterKey = "";
+    el.filter.value = "";
+    try {
+      await invoke("set_overrides", { overrides });
+    } catch (error) {
+      setStatus(String(error), true);
+      return;
+    }
+    await refresh();
+  }
+
+  async function openSample(key) {
+    const sample = SAMPLE_DOCUMENTS[key];
+    if (!sample) return;
+    source = { text: sample.content };
+    customTitle = sample.name;
     selected = null;
     selectedStart = null;
     analysis = null;
@@ -664,7 +753,10 @@
     el.recentMenu.replaceChildren(
       ...paths.map((path) => recentButton(path, "menu-item recent-item"))
     );
-    el.recent.hidden = paths.length === 0;
+    el.recent.hidden = false;
+    if (el.recentEmpty) el.recentEmpty.hidden = paths.length > 0;
+    if (el.recentList) el.recentList.hidden = paths.length === 0;
+    if (el.recentClear) el.recentClear.hidden = paths.length === 0;
     el.recentWrap.hidden = paths.length === 0;
 
     if (el.winRecentMenu) {
@@ -2531,6 +2623,22 @@
 
   el.open.addEventListener("click", open);
   el.openWelcome.addEventListener("click", open);
+  if (el.sampleSpectral) {
+    el.sampleSpectral.addEventListener("click", () => openSample("spectral"));
+  }
+  if (el.samplePersian) {
+    el.samplePersian.addEventListener("click", () => openSample("persian"));
+  }
+
+  // The X in every dialog header closes that dialog (a cancel, not an apply).
+  document.querySelectorAll("[data-dialog-close]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const dialog = button.closest("dialog");
+      if (!dialog) return;
+      if (dialog.id === "update-dialog" && updateInstalling) return;
+      dialog.close();
+    });
+  });
   el.detailClose.addEventListener("click", deselect);
   el.filter.addEventListener("input", renderBlocks);
   el.typeFilter.addEventListener("change", () => {

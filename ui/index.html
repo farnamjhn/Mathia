@@ -138,7 +138,11 @@
 <header class="bar" role="toolbar" aria-label="Application toolbar">
   <div class="bar-group" role="group" aria-label="Document info">
     <button id="home" class="brand" type="button" aria-label="Back to home" title="Back to home" disabled>
-      <img src="assets/mathia.png" width="28" height="28" alt="">
+      <svg class="mathia-logo" width="22" height="22" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <rect x="2" y="2" width="36" height="36" rx="6" fill="var(--nb-surface)" stroke="var(--nb-border)" stroke-width="2.5"/>
+        <path d="M11 11H28L19.5 20L28 29H11" stroke="var(--nb-ink)" stroke-width="3.2" stroke-linecap="square" stroke-linejoin="miter"/>
+        <circle cx="29" cy="20" r="2.2" fill="var(--nb-ink)"/>
+      </svg>
     </button>
     <span id="doc-name" class="doc-name" dir="auto">Mathia</span>
     <button id="reload" class="icon-btn" type="button" aria-label="Compile again" title="Compile again (⌘R / Ctrl+R)" disabled>
@@ -342,54 +346,92 @@
 
   <section id="empty" class="welcome" aria-labelledby="welcome-title">
     <svg class="deco deco-star deco-a spin" viewBox="0 0 32 32" aria-hidden="true">
-      <path d="M16 2 L17.5 14.5 L30 16 L17.5 17.5 L16 30 L14.5 17.5 L2 16 L14.5 14.5 Z" fill="#E5E5E5" stroke="#111111" stroke-width="1.5"/>
-    </svg>
-    <svg class="deco deco-blob deco-b" viewBox="0 0 80 80" aria-hidden="true">
-      <path d="M40 5 C55 5,75 20,75 40 C75 60,60 75,40 75 C20 75,5 60,5 40 C5 20,25 5,40 5Z" fill="#E5E5E5" stroke="#111111" stroke-width="2"/>
-    </svg>
-    <svg class="deco deco-star deco-c" viewBox="0 0 32 32" aria-hidden="true">
-      <path d="M16 2 L17.5 14.5 L30 16 L17.5 17.5 L16 30 L14.5 17.5 L2 16 L14.5 14.5 Z" fill="#E5E5E5" stroke="#111111" stroke-width="1.5"/>
-    </svg>
-    <svg class="deco deco-blob deco-d" viewBox="0 0 80 80" aria-hidden="true">
-      <path d="M40 5 C55 5,75 20,75 40 C75 60,60 75,40 75 C20 75,5 60,5 40 C5 20,25 5,40 5Z" fill="#E5E5E5" stroke="#111111" stroke-width="2"/>
-    </svg>
-    <svg class="deco deco-star deco-e" viewBox="0 0 32 32" aria-hidden="true">
-      <path d="M16 2 L17.5 14.5 L30 16 L17.5 17.5 L16 30 L14.5 17.5 L2 16 L14.5 14.5 Z" fill="#E5E5E5" stroke="#111111" stroke-width="1.5"/>
+      <path d="M16 2 L18 14 L30 16 L18 18 L16 30 L14 18 L2 16 L14 14 Z" fill="var(--nb-surface-alt)" stroke="var(--nb-border)" stroke-width="1.75"/>
     </svg>
     <div class="welcome-inner">
-      <div class="welcome-logo" aria-hidden="true">
-        <img src="assets/mathia.png" width="72" height="72" alt="">
+      <div class="welcome-left">
+        <div>
+          <div class="brand-block">
+            <div class="welcome-logo" aria-hidden="true">
+              <svg class="mathia-logo" width="44" height="44" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                <rect x="2" y="2" width="36" height="36" rx="6" fill="var(--nb-surface)" stroke="var(--nb-border)" stroke-width="2.5"/>
+                <path d="M11 11H28L19.5 20L28 29H11" stroke="var(--nb-ink)" stroke-width="3.2" stroke-linecap="square" stroke-linejoin="miter"/>
+                <circle cx="29" cy="20" r="2.2" fill="var(--nb-ink)"/>
+              </svg>
+            </div>
+          </div>
+          <h1 id="welcome-title">Turn transcribed notes into a study guide</h1>
+        </div>
+
+        <section id="recent" class="recent" aria-labelledby="recent-title">
+          <div class="section-head">
+            <h2 id="recent-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              History
+            </h2>
+            <button id="recent-clear" class="link" type="button" hidden>Clear</button>
+          </div>
+          <p id="recent-empty" class="history-empty">No recent documents yet. Open a Markdown file or load a sample note set below to start building your history.</p>
+          <ul id="recent-list" class="recent-list"></ul>
+        </section>
+
+        <section class="samples" aria-labelledby="samples-title">
+          <div class="section-head">
+            <h2 id="samples-title">Sample note sets</h2>
+            <span class="section-meta">Instant compile</span>
+          </div>
+          <div class="sample-list">
+            <button id="sample-spectral" class="sample-card" type="button">
+              <span class="sample-title">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>
+                <span>Linear Algebra — Inner Products &amp; Spectral Theorem.md</span>
+              </span>
+              <span class="sample-subtitle">English lecture notes · Theorems, proofs, definitions &amp; matrices</span>
+            </button>
+            <button id="sample-persian" class="sample-card" type="button">
+              <span class="sample-title">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>
+                <span>فضاهای برداری و احتمال — Persian &amp; English Notes.md</span>
+              </span>
+              <span class="sample-subtitle">Bilingual RTL/LTR study guide · Persian theorems, proofs &amp; examples</span>
+            </button>
+          </div>
+        </section>
       </div>
-      <h1 id="welcome-title">Turn transcribed notes into a study guide</h1>
-      <section id="recent" class="recent" aria-labelledby="recent-title" hidden>
-        <header class="recent-head">
-          <h2 id="recent-title">Recent</h2>
-          <button id="recent-clear" class="link" type="button">Clear</button>
-        </header>
-        <ul id="recent-list" class="recent-list"></ul>
-      </section>
-      <ol class="steps">
-        <li>
-          <h2>Transcribe your pages</h2>
-          <p>Give a vision model Mathia's prompt, then photos of the pages. The Markdown it returns is laid out the way Mathia reads it, and Mathia repairs formulas that arrive without their $ signs.</p>
-          <div class="actions">
-            <button id="copy-prompt-empty" class="btn" type="button">Copy prompt</button>
-            <button id="copy-continuation-prompt" class="btn" type="button">Copy continuation prompt</button>
-            <button id="view-prompt" class="btn" type="button">Read prompts</button>
-          </div>
-        </li>
-        <li>
-          <h2>Open the Markdown or HTML</h2>
-          <p>Choose one file, select several to merge them in order, or drop them anywhere on this window.</p>
-          <div class="actions">
-            <button id="open-welcome" class="btn primary" type="button">Open files…</button>
-          </div>
-        </li>
-        <li>
-          <h2>Check the blocks, then export</h2>
-          <p>Mathia finds the theorems, definitions and proofs. Fix any it got wrong and export a single HTML file, a PDF, or Markdown.</p>
-        </li>
-      </ol>
+
+      <aside class="how-card" aria-label="Instructions">
+        <div class="how-head">
+          <h2>How it works</h2>
+          <span>3 steps</span>
+        </div>
+        <ol class="how-steps">
+          <li class="how-step">
+            <span class="step-badge" aria-hidden="true">1</span>
+            <span class="step-line" aria-hidden="true"></span>
+            <h3>Transcribe your pages</h3>
+            <p>Give a vision model Mathia's prompt, then photos of the pages. Mathia repairs formulas that arrive without <code>$</code> signs and preserves bilingual Persian and English prose.</p>
+            <div class="actions">
+              <button id="copy-prompt-empty" class="btn" type="button">Copy prompt</button>
+              <button id="copy-continuation-prompt" class="btn" type="button">Copy continuation prompt</button>
+              <button id="view-prompt" class="btn" type="button">Read prompts</button>
+            </div>
+          </li>
+          <li class="how-step">
+            <span class="step-badge" aria-hidden="true">2</span>
+            <span class="step-line" aria-hidden="true"></span>
+            <h3>Open the Markdown or HTML</h3>
+            <p>Choose one file, select several to merge them in order, or drag and drop Markdown files anywhere onto this window.</p>
+            <div class="actions">
+              <button id="open-welcome" class="btn primary" type="button">Open files…</button>
+            </div>
+          </li>
+          <li class="how-step">
+            <span class="step-badge" aria-hidden="true">3</span>
+            <h3>Check the blocks, then export</h3>
+            <p>Mathia identifies theorems, definitions, lemmas, and proofs automatically. Fix any boundary or classification, then export a standalone HTML file, PDF, or Markdown.</p>
+          </li>
+        </ol>
+      </aside>
     </div>
   </section>
 </main>
@@ -406,6 +448,9 @@
 
 <dialog id="guide-dialog" class="dialog" aria-labelledby="guide-title">
   <header class="dialog-head">
+    <button class="dialog-close" type="button" data-dialog-close aria-label="Close dialog">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
     <h2 id="guide-title">Transcription prompt</h2>
     <div class="prompt-tabs views" role="tablist" aria-label="Transcription prompt type">
       <button id="prompt-tab-initial" type="button" aria-pressed="true">First part / Single document</button>
@@ -562,6 +607,9 @@ BEFORE YOU ANSWER, CHECK
 
 <dialog id="config-dialog" class="dialog config" aria-labelledby="config-title">
   <header class="dialog-head">
+    <button class="dialog-close" type="button" data-dialog-close aria-label="Close dialog">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
     <div class="config-head-row">
       <h2 id="config-title">Settings</h2>
       <div class="config-search" role="search">
@@ -685,6 +733,9 @@ BEFORE YOU ANSWER, CHECK
 
 <dialog id="decision-dialog" class="dialog narrow" aria-labelledby="decision-title">
   <header class="dialog-head">
+    <button class="dialog-close" type="button" data-dialog-close aria-label="Close dialog">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
     <h2 id="decision-title">Decision model</h2>
     <p>A hosted model that reviews each block Mathia detected and fixes its type or length.
       Each block's text and the paragraphs around it are sent to the address below. The key
@@ -722,11 +773,18 @@ BEFORE YOU ANSWER, CHECK
 
 <dialog id="about-dialog" class="dialog about-dialog" aria-labelledby="about-title">
   <header class="dialog-head" style="text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px;">
+    <button class="dialog-close" type="button" data-dialog-close aria-label="Close dialog">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
     <div class="welcome-logo" aria-hidden="true" style="margin-bottom: 4px;">
-      <img src="assets/mathia.png" width="48" height="48" alt="">
+      <svg class="mathia-logo" width="48" height="48" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <rect x="2" y="2" width="36" height="36" rx="6" fill="var(--nb-surface)" stroke="var(--nb-border)" stroke-width="2.5"/>
+        <path d="M11 11H28L19.5 20L28 29H11" stroke="var(--nb-ink)" stroke-width="3.2" stroke-linecap="square" stroke-linejoin="miter"/>
+        <circle cx="29" cy="20" r="2.2" fill="var(--nb-ink)"/>
+      </svg>
     </div>
-    <h2 id="about-title" style="font-family: var(--font-serif); font-size: 20px;">Mathia</h2>
-    <p style="font-size: 13px; color: var(--muted);">Accessible Mathematics Reader and Compiler</p>
+    <h2 id="about-title" style="font-size: 20px;">Mathia</h2>
+    <p style="font-size: 13px;">Accessible Mathematics Reader and Compiler</p>
   </header>
   <div style="padding: 16px 20px; font-size: 13px; color: var(--text); line-height: 1.5; text-align: center;">
     <p id="about-version">Version …</p>
@@ -739,6 +797,9 @@ BEFORE YOU ANSWER, CHECK
 
 <dialog id="update-dialog" class="dialog narrow" aria-labelledby="update-title">
   <header class="dialog-head">
+    <button class="dialog-close" type="button" data-dialog-close aria-label="Close dialog">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
     <h2 id="update-title">Update available</h2>
     <p id="update-summary"></p>
   </header>
@@ -760,6 +821,9 @@ BEFORE YOU ANSWER, CHECK
 
 <dialog id="order-dialog" class="dialog order-dialog" aria-labelledby="order-title">
   <header class="dialog-head">
+    <button class="dialog-close" type="button" data-dialog-close aria-label="Close dialog">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
     <h2 id="order-title">Merge files</h2>
     <p>Choose the order of the files to compile into a single document. Drag or use the arrows to reorder.</p>
   </header>
@@ -789,7 +853,11 @@ BEFORE YOU ANSWER, CHECK
       <path d="M16 2 L17.5 14.5 L30 16 L17.5 17.5 L16 30 L14.5 17.5 L2 16 L14.5 14.5 Z" fill="#E5E5E5" stroke="#111111" stroke-width="1.5"/>
     </svg>
     <div class="loading-logo" aria-hidden="true">
-      <img src="assets/mathia.png" width="60" height="60" alt="">
+      <svg class="mathia-logo" width="44" height="44" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <rect x="2" y="2" width="36" height="36" rx="6" fill="var(--nb-surface)" stroke="var(--nb-border)" stroke-width="2.5"/>
+        <path d="M11 11H28L19.5 20L28 29H11" stroke="var(--nb-ink)" stroke-width="3.2" stroke-linecap="square" stroke-linejoin="miter"/>
+        <circle cx="29" cy="20" r="2.2" fill="var(--nb-ink)"/>
+      </svg>
     </div>
     <h2 id="loading-title" class="loading-title">Compiling HTML…</h2>
     <p id="loading-desc" class="loading-desc">Parsing markdown and rendering mathematics</p>

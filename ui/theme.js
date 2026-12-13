@@ -1,8 +1,13 @@
-(() => {
+// Applies the monochrome theme by toggling `.dark` on <html>. The choice is
+// stored under "mathia-theme" (the reference design's key) and mirrored to the
+// native window frame through Tauri. Runs synchronously in <head> so the first
+// paint is already correct.
+(function () {
   "use strict";
 
-  const STORAGE_KEY = "color-scheme";
-  const meta = document.querySelector('meta[name="color-scheme"]');
+  const STORAGE_KEY = "mathia-theme";
+  const LEGACY_KEY = "color-scheme";
+  const root = document.documentElement;
   const darkMedia = window.matchMedia
     ? window.matchMedia("(prefers-color-scheme: dark)")
     : null;
@@ -10,109 +15,97 @@
   function readStored() {
     try {
       const value = localStorage.getItem(STORAGE_KEY);
-      return value === "light" || value === "dark" ? value : null;
-    } catch {
-      return null;
+      if (value === "light" || value === "dark") return value;
+      const legacy = localStorage.getItem(LEGACY_KEY);
+      if (legacy === "light" || legacy === "dark") {
+        localStorage.setItem(STORAGE_KEY, legacy);
+        localStorage.removeItem(LEGACY_KEY);
+        return legacy;
+      }
+    } catch (_) {
+      /* Storage may be blocked; fall back to the system preference. */
     }
+    return null;
   }
 
   function writeStored(value) {
     try {
-      if (value === "light" || value === "dark") {
-        localStorage.setItem(STORAGE_KEY, value);
-      } else {
-        localStorage.removeItem(STORAGE_KEY);
-      }
-    } catch {
-      /* Storage may be blocked; keep applying the override in memory. */
+      localStorage.setItem(STORAGE_KEY, value);
+    } catch (_) {
+      /* Keep applying the choice in memory. */
     }
   }
 
-  // Apply synchronously before the stylesheet and body are parsed so there is
-  // no flash of the wrong scheme on startup.
-  let activeChoice = readStored();
-  if (meta) {
-    meta.content = activeChoice ?? "light dark";
-  }
-
-  function mediaOsTheme() {
+  function systemTheme() {
     return darkMedia && darkMedia.matches ? "dark" : "light";
   }
 
-  let osTheme = mediaOsTheme();
+  let stored = readStored();
+  let current = stored || systemTheme();
 
-  function setButtonTitle(button, renderedTheme) {
+  function updateMeta(theme) {
+    const meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) meta.content = theme === "dark" ? "dark" : "light";
+  }
+
+  function updateButton(theme) {
+    const button = document.getElementById("theme-toggle");
     if (!button) return;
-    button.title = renderedTheme === "dark"
-      ? "Switch to light theme"
-      : "Switch to dark theme";
+    button.title =
+      theme === "dark"
+        ? "Switch to light monochrome"
+        : "Switch to dark monochrome";
+    button.setAttribute(
+      "aria-label",
+      theme === "dark" ? "Switch to light theme" : "Switch to dark theme"
+    );
   }
 
-  async function syncWindowTheme(choice) {
+  function syncNative(theme) {
     const invoke = window.__TAURI__?.core?.invoke;
-    if (typeof invoke !== "function") return mediaOsTheme();
-    try {
-      const reportedOs = await invoke("set_window_theme", { theme: choice });
-      if (reportedOs === "light" || reportedOs === "dark") {
-        osTheme = reportedOs;
-      }
-    } catch {
-      /* Ignore if running outside Tauri or before native sync is ready. */
-    }
-    return osTheme;
+    if (typeof invoke !== "function") return;
+    invoke("set_window_theme", { theme }).catch(() => {
+      /* Ignore outside Tauri or before native sync is ready. */
+    });
   }
 
-  async function applyTheme(choice, button) {
-    activeChoice = choice;
-    if (meta) {
-      meta.content = choice ?? "light dark";
+  function apply(theme, persist) {
+    current = theme === "dark" ? "dark" : "light";
+    root.classList.toggle("dark", current === "dark");
+    root.style.colorScheme = current;
+    updateMeta(current);
+    updateButton(current);
+    if (persist) {
+      stored = current;
+      writeStored(current);
     }
-    setButtonTitle(button, choice ?? osTheme);
-    const reportedOs = await syncWindowTheme(choice);
-    const effective = choice ?? reportedOs;
-    setButtonTitle(button, effective);
+    syncNative(current);
   }
+
+  // Paint the right theme before the body is parsed.
+  apply(current, false);
 
   document.addEventListener("DOMContentLoaded", () => {
+    updateButton(current);
+
     const button = document.getElementById("theme-toggle");
-
-    // Apply initial button label synchronously, then sync the native window frame.
-    applyTheme(activeChoice, button);
-
-    let toggling = false;
     if (button) {
-      button.addEventListener("click", async () => {
-        if (toggling) return;
-        toggling = true;
-        try {
-          const stored = readStored();
-          // Refresh ground-truth OS theme before deciding whether toggling reverts to system.
-          const currentOs = await syncWindowTheme(stored);
-          const currentRendered = stored ?? currentOs;
-          const target = currentRendered === "dark" ? "light" : "dark";
-          const next = target === currentOs ? null : target;
-          writeStored(next);
-          await applyTheme(next, button);
-        } finally {
-          toggling = false;
-        }
+      button.addEventListener("click", () => {
+        apply(current === "dark" ? "light" : "dark", true);
       });
     }
 
     window.addEventListener("storage", (event) => {
       if (event.key === STORAGE_KEY || event.key === null) {
-        applyTheme(readStored(), button);
+        const next = readStored();
+        apply(next || systemTheme(), false);
       }
     });
 
     if (darkMedia) {
-      darkMedia.addEventListener("change", (event) => {
-        // Only treat media changes as OS changes when not pinned to an override,
-        // because NSWindow appearance overrides also affect WKWebView's media query.
-        if (readStored() === null) {
-          osTheme = event.matches ? "dark" : "light";
-          setButtonTitle(button, osTheme);
-        }
+      darkMedia.addEventListener("change", () => {
+        // Only follow the OS when the reader has not pinned a theme.
+        if (!readStored()) apply(systemTheme(), false);
       });
     }
   });
