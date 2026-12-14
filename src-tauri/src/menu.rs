@@ -68,6 +68,31 @@ pub fn build_app_menu<R: Runtime>(
     let recent_submenu = recent_builder.build()?;
     file_builder = file_builder.item(&recent_submenu);
 
+    let export_submenu = SubmenuBuilder::with_id(app, "export_menu", "Export as…")
+        .item(
+            &MenuItemBuilder::with_id("export_folder", "Export Every File in a Folder…")
+                .build(app)?,
+        )
+        .separator()
+        .item(
+            &MenuItemBuilder::with_id("export_markdown", "Export as Markdown…")
+                .enabled(document_open)
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id("export_pdf", "Export as PDF…")
+                .accelerator("CmdOrCtrl+P")
+                .enabled(document_open)
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id("export_html", "Export as HTML…")
+                .accelerator("CmdOrCtrl+E")
+                .enabled(document_open)
+                .build(app)?,
+        )
+        .build()?;
+
     let file_menu = file_builder
         .separator()
         .item(&MenuItemBuilder::with_id("home", "Back to Home").build(app)?)
@@ -78,12 +103,7 @@ pub fn build_app_menu<R: Runtime>(
                 .build(app)?,
         )
         .separator()
-        .item(
-            &MenuItemBuilder::with_id("export_menu", "Export as…")
-                .accelerator("CmdOrCtrl+E")
-                .enabled(document_open)
-                .build(app)?,
-        )
+        .item(&export_submenu)
         .separator()
         .close_window()
         .build()?;

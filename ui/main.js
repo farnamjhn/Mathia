@@ -28,6 +28,14 @@
   const AI_PROVIDERS = ["anthropic", "openai", "gemini", "openai-compatible"];
 
   const $ = (id) => document.getElementById(id);
+
+  function setDocumentTitle(title) {
+    document.title = title;
+    if (window.__TAURI__?.window?.getCurrentWindow) {
+      window.__TAURI__.window.getCurrentWindow().setTitle(title).catch(() => {});
+    }
+  }
+
   const el = {
     home: $("home"), open: $("open"), reload: $("reload"), export: $("export"),
     undo: $("undo"), redo: $("redo"),
@@ -63,7 +71,7 @@
     fixMarkdown: $("fix-markdown"),
     exportPdf: $("export-pdf"),
     recent: $("recent"), recentList: $("recent-list"), recentClear: $("recent-clear"),
-    recentEmpty: $("recent-empty"),
+    recentEmpty: $("recent-empty"), recentMore: $("recent-more"),
     sampleSpectral: $("sample-spectral"), samplePersian: $("sample-persian"),
     recentWrap: $("recent-wrap"), recentButton: $("recent-button"), recentMenu: $("recent-menu"),
     winMenubar: $("win-menubar"),
@@ -589,7 +597,7 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
         name = customTitle || "Sample note set";
         tooltip = "Sample note set";
       }
-      document.title = name + " — Mathia";
+      setDocumentTitle(name + " — Mathia");
       el.docName.textContent = name;
       el.docName.title = tooltip;
       const found = compiled.semantic_blocks;
@@ -633,7 +641,7 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
     if (el.filter) el.filter.value = "";
     if (el.frame) el.frame.src = "about:blank";
     el.blocks.innerHTML = "";
-    document.title = "Mathia";
+    setDocumentTitle("Mathia");
     el.docName.textContent = "Mathia";
     el.docName.title = "";
     setStatus("");
@@ -721,6 +729,9 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
 
   // ── Recent files ──────────────────────────────────────────────────────
 
+  const RECENT_PREVIEW = 3;
+  let recentExpanded = false;
+
   function parentDir(path) {
     const i = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
     return i > 0 ? path.slice(0, i) : "";
@@ -744,7 +755,8 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
     } catch (_) {
       // The list is a convenience; the welcome screen works without it.
     }
-    el.recentList.replaceChildren(...paths.map((path) => {
+    const visible = recentExpanded ? paths : paths.slice(0, RECENT_PREVIEW);
+    el.recentList.replaceChildren(...visible.map((path) => {
       const item = node("li");
       item.append(recentButton(path, "recent-item"));
       return item;
@@ -757,6 +769,14 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
     if (el.recentList) el.recentList.hidden = paths.length === 0;
     if (el.recentClear) el.recentClear.hidden = paths.length === 0;
     el.recentWrap.hidden = paths.length === 0;
+    if (el.recentMore) {
+      const hasMore = paths.length > RECENT_PREVIEW;
+      el.recentMore.hidden = !hasMore;
+      el.recentMore.setAttribute("aria-expanded", String(recentExpanded));
+      const label = recentExpanded ? "Show fewer recent files" : "Show all recent files";
+      el.recentMore.setAttribute("aria-label", label);
+      el.recentMore.title = label;
+    }
 
     if (el.winRecentMenu) {
       const existingItems = el.winRecentMenu.querySelectorAll(".win-recent-item");
@@ -2742,7 +2762,10 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
     else if (key === "e" && event.shiftKey && analysis) toggleLiveEdit();
     else if (key === "o") open();
     else if (key === "f" && analysis) el.filter.focus();
-    else if (key === "e" && !event.shiftKey) openExportMenu();
+    else if (key === "e" && !event.shiftKey) {
+      if (isMac) exportHtml();
+      else openExportMenu();
+    }
     else if (key === "p") exportPdf();
     else if (key === "r") refresh();
     else return;
@@ -2771,6 +2794,13 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
     }
     loadRecent();
   });
+
+  if (el.recentMore) {
+    el.recentMore.addEventListener("click", () => {
+      recentExpanded = !recentExpanded;
+      loadRecent();
+    });
+  }
 
   layout();
   loadConfig();

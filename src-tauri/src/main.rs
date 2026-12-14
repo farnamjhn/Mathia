@@ -84,7 +84,9 @@ fn lock_menu(state: &SharedMenuState) -> MutexGuard<'_, MenuState> {
 #[cfg(target_os = "macos")]
 fn apply_menu_state(app: &AppHandle, document_open: bool, markdown_open: bool) {
     if let Some(menu) = app.menu() {
-        set_menu_item_enabled(&menu, "export_menu", document_open);
+        set_menu_item_enabled(&menu, "export_html", document_open);
+        set_menu_item_enabled(&menu, "export_markdown", document_open);
+        set_menu_item_enabled(&menu, "export_pdf", document_open);
         set_menu_item_enabled(&menu, "preview_toggle", document_open);
         set_menu_item_enabled(&menu, "live_edit_toggle", document_open);
         set_menu_item_enabled(&menu, "reload", document_open);

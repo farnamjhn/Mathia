@@ -346,7 +346,7 @@
     </svg>
     <div class="welcome-inner">
       <div class="welcome-left">
-        <div>
+        <div class="welcome-brand">
           <div class="brand-block">
             <div class="welcome-logo" aria-hidden="true">
               <img src="assets/mathia.png" width="72" height="72" alt="">
@@ -365,6 +365,9 @@
           </div>
           <p id="recent-empty" class="history-empty">No recent documents yet. Open a Markdown file or load a sample note set below to start building your history.</p>
           <ul id="recent-list" class="recent-list"></ul>
+          <button id="recent-more" class="recent-more" type="button" hidden aria-label="Show all recent files" title="Show all recent files" aria-controls="recent-list" aria-expanded="false">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+          </button>
         </section>
 
         <section class="samples" aria-labelledby="samples-title">
