@@ -95,9 +95,8 @@
     scoring: $("scoring"), configDialog: $("config-dialog"), configForm: $("config-form"),
     cfgTagger: $("cfg-tagger"), cfgThreshold: $("cfg-threshold"), cfgWeights: $("cfg-weights"),
     cfgScope: $("cfg-scope"), cfgKeywords: $("cfg-keywords"), cfgCues: $("cfg-cues"),
-    cfgTabs: $("cfg-tabs"), cfgSubnav: $("cfg-subnav"), cfgPlaces: $("cfg-places"),
-    cfgPanelDetection: $("cfg-panel-detection"), cfgPanelAppearance: $("cfg-panel-appearance"),
-    cfgSearch: $("cfg-search"), cfgSearchBtn: $("cfg-search-btn"), cfgSearchResults: $("cfg-search-results"),
+    cfgSubnav: $("cfg-subnav"), cfgPlaces: $("cfg-places"),
+    cfgSearch: $("cfg-search"), cfgSearchResults: $("cfg-search-results"),
     configError: $("config-error"), configLoad: $("config-load"), configSave: $("config-save"),
     colorsLight: $("cfg-colors-light"), colorsDark: $("cfg-colors-dark"),
     colorsEdit: $("cfg-colors-edit"), colorsExport: $("cfg-colors-export"),
@@ -218,8 +217,6 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
   let redoStack = [];
   /** The configuration shown in the settings dialog. */
   let editing = null;
-  /** Which settings tab and block-detection place are open. */
-  let configTab = "detection";
   let configPlace = "method";
   /** Settings shown in the dialog, flattened for the search box. */
   let configSearchIndex = [];
@@ -1376,7 +1373,7 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
   }
 
   const CONFIG_PLACE_TITLES = {
-    method: "Method",
+    method: "Block detection",
     scope: "Scope limits",
     weights: "Weights",
     keywords: "Keywords",
@@ -1384,21 +1381,9 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
     appearance: "Appearance",
   };
 
-  function setConfigTab(tab) {
-    configTab = tab === "appearance" ? "appearance" : "detection";
-    if (el.cfgTabs) {
-      for (const btn of el.cfgTabs.querySelectorAll('[role="tab"]')) {
-        const on = btn.dataset.tab === configTab;
-        btn.setAttribute("aria-selected", on ? "true" : "false");
-        btn.tabIndex = on ? 0 : -1;
-      }
-    }
-    if (el.cfgPanelDetection) el.cfgPanelDetection.hidden = configTab !== "detection";
-    if (el.cfgPanelAppearance) el.cfgPanelAppearance.hidden = configTab !== "appearance";
-  }
-
   function setConfigPlace(place) {
     configPlace = place;
+    el.cfgPlaces.scrollTop = 0;
     if (el.cfgSubnav) {
       for (const btn of el.cfgSubnav.querySelectorAll('[role="tab"]')) {
         const on = btn.dataset.place === configPlace;
@@ -1415,32 +1400,32 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
 
   function buildConfigSearchIndex() {
     const items = [];
-    const add = (tab, place, label, hint, target) => {
-      if (target) items.push({ tab, place, label, hint, target });
+    const add = (place, label, hint, target) => {
+      if (target) items.push({ place, label, hint, target });
     };
-    add("detection", "method", "Detection model", "CRF model or linear weighted sum",
+    add("method", "Detection model", "CRF model or linear weighted sum",
       el.cfgTagger && el.cfgTagger.querySelector('[aria-checked="true"]'));
     const cfg = editing || currentConfig || {};
     for (const key of Object.keys(cfg.scope || {})) {
-      add("detection", "scope", formatConfigLabel(key), "Scope limit (nodes)",
+      add("scope", formatConfigLabel(key), "Scope limit (nodes)",
         el.cfgScope && el.cfgScope.querySelector(`[data-key="${key}"]`));
     }
-    add("detection", "weights", "Threshold", "Weighted sum threshold", el.cfgThreshold);
+    add("weights", "Threshold", "Weighted sum threshold", el.cfgThreshold);
     for (const key of Object.keys(cfg.weights || {})) {
-      add("detection", "weights", formatConfigLabel(key), "Feature weight",
+      add("weights", formatConfigLabel(key), "Feature weight",
         el.cfgWeights && el.cfgWeights.querySelector(`[data-key="${key}"]`));
     }
     for (const rule of cfg.keywords || []) {
-      add("detection", "keywords", formatConfigLabel(rule.kind), "Keyword list",
+      add("keywords", formatConfigLabel(rule.kind), "Keyword list",
         el.cfgKeywords && el.cfgKeywords.querySelector(`[data-kind="${rule.kind}"]`));
     }
     for (const key of CUE_LISTS) {
-      add("detection", "cues", formatConfigLabel(key), "Cue list",
+      add("cues", formatConfigLabel(key), "Cue list",
         el.cfgCues && el.cfgCues.querySelector(`[data-key="${key}"]`));
     }
-    add("appearance", "appearance", "Color palette", "Preview and export colors", el.colorsEdit);
-    add("appearance", "appearance", "Light colors", "Palette swatches", el.colorsLight);
-    add("appearance", "appearance", "Dark colors", "Palette swatches", el.colorsDark);
+    add("appearance", "Color palette", "Preview and export colors", el.colorsEdit);
+    add("appearance", "Light colors", "Palette swatches", el.colorsLight);
+    add("appearance", "Dark colors", "Palette swatches", el.colorsDark);
     configSearchIndex = items;
   }
 
@@ -1468,10 +1453,7 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
       for (const item of matches) {
         const btn = node("button");
         btn.type = "button";
-        btn.setAttribute("role", "option");
-        const where = item.tab === "appearance"
-          ? "Appearance"
-          : "Block detection › " + (CONFIG_PLACE_TITLES[item.place] || item.place);
+        const where = CONFIG_PLACE_TITLES[item.place];
         btn.append(node("span", "result-label", item.label), node("span", "result-place", where));
         btn.addEventListener("click", () => goToConfigSetting(item));
         el.cfgSearchResults.append(btn);
@@ -1481,14 +1463,13 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
   }
 
   function goToConfigSetting(item) {
-    setConfigTab(item.tab);
-    if (item.tab === "detection") setConfigPlace(item.place);
+    setConfigPlace(item.place);
     if (el.cfgSearch) el.cfgSearch.value = "";
     hideConfigSearch();
-    const target = item.target;
+    const target = item.place === "method" ? el.cfgTagger.querySelector('[aria-checked="true"]') : item.target;
     if (target) {
       requestAnimationFrame(() => {
-        target.scrollIntoView({ block: "center", behavior: "smooth" });
+        target.scrollIntoView({ block: "center" });
         if (typeof target.focus === "function") target.focus({ preventScroll: true });
       });
     }
@@ -1503,6 +1484,9 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
   function setTaggerValue(value) {
     if (!el.cfgTagger) return;
     const target = value === "weighted_sum" ? "weighted_sum" : "crf";
+    $("cfg-weight-note").textContent = target === "crf"
+      ? "The CRF model ignores these values. Choose Linear weighted sum in Block detection to use them."
+      : "Set each weight from 0 to 1. Higher values give a clue more influence.";
     for (const btn of el.cfgTagger.querySelectorAll('[role="radio"]')) {
       const checked = btn.dataset.value === target;
       btn.setAttribute("aria-checked", checked ? "true" : "false");
@@ -1516,7 +1500,7 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
       if (btn) setTaggerValue(btn.dataset.value);
     });
     el.cfgTagger.addEventListener("keydown", (event) => {
-      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
       event.preventDefault();
       const next = getTaggerValue() === "crf" ? "weighted_sum" : "crf";
       setTaggerValue(next);
@@ -1585,7 +1569,8 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
       label.append(area);
       el.cfgCues.append(label);
     }
-    setConfigTab(configTab);
+    el.cfgSearch.value = "";
+    hideConfigSearch();
     setConfigPlace(configPlace);
     buildConfigSearchIndex();
   }
@@ -1619,19 +1604,10 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
   }
 
   function validateConfigForm() {
-    if (el.configForm.reportValidity()) return true;
     const invalid = el.configForm.querySelector(":invalid");
-    const place = invalid && invalid.closest(".config-place");
-    if (place && place.dataset.place) {
-      if (el.cfgPlaces && el.cfgPlaces.contains(place)) {
-        setConfigTab("detection");
-        setConfigPlace(place.dataset.place);
-      } else {
-        setConfigTab("appearance");
-      }
-      el.configForm.reportValidity();
-    }
-    return false;
+    if (!invalid) return true;
+    setConfigPlace(invalid.closest(".config-place").dataset.place);
+    return el.configForm.reportValidity();
   }
 
   async function showConfig() {
@@ -1698,18 +1674,31 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
   el.configReset.addEventListener("click", () => configAction("reset_config", fillConfig));
   el.configLoad.addEventListener("click", () => configAction("load_config", fillConfig));
 
-  if (el.cfgTabs) {
-    el.cfgTabs.addEventListener("click", (event) => {
-      const btn = event.target.closest('[role="tab"]');
-      if (btn) setConfigTab(btn.dataset.tab);
-    });
+  const narrowSettings = matchMedia("(max-width: 760px)");
+  function syncSettingsOrientation() {
+    el.cfgSubnav.setAttribute("aria-orientation", narrowSettings.matches ? "horizontal" : "vertical");
   }
-  if (el.cfgSubnav) {
-    el.cfgSubnav.addEventListener("click", (event) => {
-      const btn = event.target.closest('[role="tab"]');
-      if (btn) setConfigPlace(btn.dataset.place);
-    });
-  }
+  syncSettingsOrientation();
+  narrowSettings.addEventListener("change", syncSettingsOrientation);
+  el.cfgSubnav.addEventListener("click", (event) => {
+    const btn = event.target.closest('[role="tab"]');
+    if (btn) setConfigPlace(btn.dataset.place);
+  });
+  el.cfgSubnav.addEventListener("keydown", (event) => {
+    const tabs = Array.from(el.cfgSubnav.querySelectorAll('[role="tab"]'));
+    const index = tabs.indexOf(event.target);
+    const positions = {
+      [narrowSettings.matches ? "ArrowRight" : "ArrowDown"]: (index + 1) % tabs.length,
+      [narrowSettings.matches ? "ArrowLeft" : "ArrowUp"]: (index + tabs.length - 1) % tabs.length,
+      Home: 0,
+      End: tabs.length - 1,
+    };
+    const next = tabs[positions[event.key]];
+    if (!next) return;
+    event.preventDefault();
+    setConfigPlace(next.dataset.place);
+    next.focus();
+  });
   if (el.cfgSearch) {
     el.cfgSearch.addEventListener("input", () => runConfigSearch(el.cfgSearch.value));
     el.cfgSearch.addEventListener("keydown", (event) => {
@@ -1726,13 +1715,27 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
       }
     });
   }
-  if (el.cfgSearchBtn) {
-    el.cfgSearchBtn.addEventListener("click", () => {
-      if (!el.cfgSearch) return;
+  el.cfgSearch.addEventListener("focus", () => {
+    if (el.cfgSearchResults.hidden) runConfigSearch(el.cfgSearch.value);
+  });
+  el.cfgSearch.closest(".config-search").addEventListener("keydown", (event) => {
+    if (el.cfgSearchResults.hidden) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
       el.cfgSearch.focus();
-      runConfigSearch(el.cfgSearch.value);
-    });
-  }
+      hideConfigSearch();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const entries = [el.cfgSearch, ...el.cfgSearchResults.querySelectorAll("button")];
+      const offset = event.key === "ArrowDown" ? 1 : -1;
+      entries[(entries.indexOf(event.target) + offset + entries.length) % entries.length].focus();
+    }
+  });
+  el.configDialog.addEventListener("focusin", (event) => {
+    if (el.cfgSearchResults.hidden) return;
+    if (!event.target.closest(".config-search")) hideConfigSearch();
+  });
   document.addEventListener("click", (event) => {
     if (!el.cfgSearchResults || el.cfgSearchResults.hidden) return;
     const search = el.cfgSearchResults.closest(".config-search");
@@ -1756,7 +1759,6 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
   });
 
   el.colorsEdit.addEventListener("click", async () => {
-    el.configDialog.close();
     try {
       await invoke("open_colors_window");
     } catch (error) {

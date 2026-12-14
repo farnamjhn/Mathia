@@ -472,89 +472,81 @@
       <div class="config-search" role="search">
         <input id="cfg-search" class="config-search-input" type="search" placeholder="Search settings…"
           aria-label="Search settings" autocomplete="off" spellcheck="false">
-        <button id="cfg-search-btn" class="btn small" type="button" aria-label="Search settings"
-          title="Search settings">Search</button>
-        <div id="cfg-search-results" class="config-search-results" role="listbox"
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <div id="cfg-search-results" class="config-search-results" role="group"
           aria-label="Matching settings" hidden></div>
       </div>
     </div>
-    <p>How Mathia decides what is a block and how it looks. Applies to the open document and to
-      exports. Save… writes a file you can also use with <code>mathia --config</code>.</p>
-    <div id="cfg-tabs" class="config-tabs views" role="tablist" aria-label="Settings categories">
-      <button id="cfg-tab-detection" type="button" role="tab" aria-selected="true"
-        aria-controls="cfg-panel-detection" data-tab="detection">Block detection</button>
-      <button id="cfg-tab-appearance" type="button" role="tab" aria-selected="false"
-        aria-controls="cfg-panel-appearance" data-tab="appearance">Appearance</button>
-    </div>
   </header>
   <form id="config-form" class="config-form" method="dialog">
-    <div id="cfg-panel-detection" class="config-tabpanel config-detection" role="tabpanel"
-      aria-labelledby="cfg-tab-detection" data-tabpanel="detection">
-      <nav id="cfg-subnav" class="config-subnav" role="tablist" aria-orientation="vertical"
-        aria-label="Block detection settings">
-        <button id="cfg-place-tab-method" type="button" role="tab" aria-selected="true"
-          aria-controls="cfg-place-method" data-place="method">Method</button>
-        <button id="cfg-place-tab-scope" type="button" role="tab" aria-selected="false"
-          aria-controls="cfg-place-scope" data-place="scope">Scope limits</button>
-        <button id="cfg-place-tab-weights" type="button" role="tab" aria-selected="false"
-          aria-controls="cfg-place-weights" data-place="weights">Weights</button>
-        <button id="cfg-place-tab-keywords" type="button" role="tab" aria-selected="false"
-          aria-controls="cfg-place-keywords" data-place="keywords">Keywords</button>
-        <button id="cfg-place-tab-cues" type="button" role="tab" aria-selected="false"
-          aria-controls="cfg-place-cues" data-place="cues">Cues</button>
-      </nav>
-      <div id="cfg-places" class="config-places">
-        <section id="cfg-place-method" class="config-place" role="tabpanel"
-          aria-labelledby="cfg-place-tab-method" data-place="method">
-          <h3 class="config-section-title">Method</h3>
-          <div class="config-row">
-            <span class="config-row-label" id="cfg-tagger-label">Detection model</span>
-            <div class="config-row-control">
-              <div id="cfg-tagger" class="segmented-toggle" role="radiogroup" aria-labelledby="cfg-tagger-label">
-                <button type="button" role="radio" aria-checked="true" data-value="crf">CRF model</button>
-                <button type="button" role="radio" aria-checked="false" data-value="weighted_sum">Linear weighted sum</button>
-              </div>
-              <span class="hint">CRF learns boundaries from training data; the weighted sum scores each node from configurable feature weights.</span>
-            </div>
+    <nav id="cfg-subnav" class="config-subnav" role="tablist" aria-orientation="vertical"
+      aria-label="Settings categories">
+      <button id="cfg-place-tab-method" type="button" role="tab" aria-selected="true"
+        aria-controls="cfg-place-method" data-place="method">Block detection</button>
+      <button id="cfg-place-tab-scope" type="button" role="tab" aria-selected="false"
+        aria-controls="cfg-place-scope" data-place="scope">Scope limits</button>
+      <button id="cfg-place-tab-weights" type="button" role="tab" aria-selected="false"
+        aria-controls="cfg-place-weights" data-place="weights">Weights</button>
+      <button id="cfg-place-tab-keywords" type="button" role="tab" aria-selected="false"
+        aria-controls="cfg-place-keywords" data-place="keywords">Keywords</button>
+      <button id="cfg-place-tab-cues" type="button" role="tab" aria-selected="false"
+        aria-controls="cfg-place-cues" data-place="cues">Cues</button>
+      <button id="cfg-tab-appearance" type="button" role="tab" aria-selected="false"
+        aria-controls="cfg-panel-appearance" data-place="appearance">Appearance</button>
+    </nav>
+    <div id="cfg-places" class="config-places">
+      <section id="cfg-place-method" class="config-place" role="tabpanel"
+        aria-labelledby="cfg-place-tab-method" data-place="method">
+        <h3 class="config-section-title" id="cfg-tagger-label">Block detection</h3>
+        <p class="hint">Choose how Mathia finds statements and proofs in your document and exports.</p>
+        <div id="cfg-tagger" role="radiogroup" aria-labelledby="cfg-tagger-label">
+          <button type="button" role="radio" aria-checked="true" data-value="crf">
+            <strong>CRF model</strong>
+            <span>Find block boundaries using patterns learned from examples. No weights to adjust.</span>
+          </button>
+          <button type="button" role="radio" aria-checked="false" data-value="weighted_sum">
+            <strong>Linear weighted sum</strong>
+            <span>Score each part of the document using your own weights and threshold.</span>
+          </button>
+        </div>
+      </section>
+
+      <section id="cfg-place-scope" class="config-place" role="tabpanel"
+        aria-labelledby="cfg-place-tab-scope" data-place="scope" hidden>
+        <h3 class="config-section-title">Scope limits</h3>
+        <p class="hint">Set the maximum number of document nodes in each statement or proof.</p>
+        <div id="cfg-scope" class="config-grid"></div>
+      </section>
+
+      <section id="cfg-place-weights" class="config-place" role="tabpanel"
+        aria-labelledby="cfg-place-tab-weights" data-place="weights" hidden>
+        <h3 class="config-section-title">Weights</h3>
+        <p class="hint" id="cfg-weight-note"></p>
+        <div class="config-row config-row-threshold">
+          <label class="config-row-label" for="cfg-threshold">Threshold</label>
+          <div class="config-row-control">
+            <input id="cfg-threshold" type="number" min="0" max="1" step="0.01" required>
+            <span class="hint">Raise it to detect fewer blocks, lower it to detect more.</span>
           </div>
-        </section>
+        </div>
+        <div id="cfg-weights" class="config-grid"></div>
+      </section>
 
-        <section id="cfg-place-scope" class="config-place" role="tabpanel"
-          aria-labelledby="cfg-place-tab-scope" data-place="scope" hidden>
-          <h3 class="config-section-title">Scope limits <span class="hint">(nodes)</span></h3>
-          <div id="cfg-scope" class="config-grid"></div>
-        </section>
+      <section id="cfg-place-keywords" class="config-place" role="tabpanel"
+        aria-labelledby="cfg-place-tab-keywords" data-place="keywords" hidden>
+        <h3 class="config-section-title">Keywords</h3>
+        <p class="hint">Separate the names for each block type with commas.</p>
+        <div id="cfg-keywords" class="config-list"></div>
+      </section>
 
-        <section id="cfg-place-weights" class="config-place" role="tabpanel"
-          aria-labelledby="cfg-place-tab-weights" data-place="weights" hidden>
-          <h3 class="config-section-title">Weights <span class="hint">(weighted sum only)</span></h3>
-          <div class="config-row config-row-threshold">
-            <label class="config-row-label" for="cfg-threshold">Threshold</label>
-            <div class="config-row-control">
-              <input id="cfg-threshold" type="number" min="0" max="1" step="0.01" required>
-              <span class="hint">Raise it to detect fewer blocks, lower it to detect more.</span>
-            </div>
-          </div>
-          <div id="cfg-weights" class="config-grid"></div>
-        </section>
-
-        <section id="cfg-place-keywords" class="config-place" role="tabpanel"
-          aria-labelledby="cfg-place-tab-keywords" data-place="keywords" hidden>
-          <h3 class="config-section-title">Keywords <span class="hint">(comma-separated)</span></h3>
-          <div id="cfg-keywords" class="config-list"></div>
-        </section>
-
-        <section id="cfg-place-cues" class="config-place" role="tabpanel"
-          aria-labelledby="cfg-place-tab-cues" data-place="cues" hidden>
-          <h3 class="config-section-title">Cues <span class="hint">(one per line)</span></h3>
-          <div id="cfg-cues" class="config-cues"></div>
-        </section>
-      </div>
-    </div>
-
-    <div id="cfg-panel-appearance" class="config-tabpanel" role="tabpanel"
-      aria-labelledby="cfg-tab-appearance" data-tabpanel="appearance" hidden>
-      <section class="config-place" data-place="appearance">
+      <section id="cfg-place-cues" class="config-place" role="tabpanel"
+        aria-labelledby="cfg-place-tab-cues" data-place="cues" hidden>
+        <h3 class="config-section-title">Cues</h3>
+        <p class="hint">Enter one clue per line to help Mathia recognize each part of a block.</p>
+        <div id="cfg-cues" class="config-cues"></div>
+      </section>
+      <section id="cfg-panel-appearance" class="config-place" role="tabpanel"
+        aria-labelledby="cfg-tab-appearance" data-place="appearance" hidden>
         <h3 class="config-section-title">Color palette</h3>
         <p class="hint">Colors used in the compiled HTML preview and exports. Changes apply immediately.</p>
         <div class="config-row">
@@ -580,8 +572,8 @@
   <p id="config-error" class="config-error" role="alert" hidden></p>
   <footer class="dialog-actions">
     <button id="config-load" class="btn" type="button">Load…</button>
-    <button id="config-save" class="btn" type="button">Save…</button>
-    <button id="config-reset" class="btn" type="button">Restore defaults</button>
+    <button id="config-save" class="btn" type="button">Apply &amp; save…</button>
+    <button id="config-reset" class="btn" type="button">Reset detection</button>
     <span class="spacer"></span>
     <button id="config-cancel" class="btn" type="button">Cancel</button>
     <button id="config-apply" class="btn primary" type="button">Apply</button>

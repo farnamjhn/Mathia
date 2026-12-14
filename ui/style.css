@@ -1602,7 +1602,71 @@ pre {
 
 .dialog-actions .spacer { flex: 1; }
 
-.dialog.config .config-form { padding: 18px 20px; }
+.dialog.config {
+  --selection: #244bc5;
+  width: min(840px, calc(100vw - 32px));
+  height: min(560px, calc(100vh - 32px));
+}
+
+.dark .dialog.config { --selection: #a3bbff; }
+
+.dialog.config .dialog-head { padding: 14px 60px 14px 22px; }
+.dialog.config :focus-visible { outline: 2px solid var(--selection); outline-offset: 2px; }
+
+.dialog.config .config-form {
+  display: grid;
+  grid-template-columns: 186px minmax(0, 1fr);
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.config-places {
+  padding: 26px 30px;
+  overflow-y: auto;
+}
+
+.config-place > .hint {
+  margin: 0 0 20px;
+  max-width: 64ch;
+  line-height: 1.5;
+}
+
+#cfg-tagger { display: grid; gap: 12px; }
+
+#cfg-tagger button {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 5px 12px;
+  padding: 16px;
+  text-align: start;
+  color: var(--nb-ink);
+  border: 2px solid var(--nb-rule);
+  border-radius: var(--radius);
+  background: var(--nb-surface);
+}
+
+#cfg-tagger button::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--nb-muted);
+  border-radius: 50%;
+  box-sizing: border-box;
+  margin-top: 2px;
+}
+
+#cfg-tagger strong { font-size: 16px; }
+#cfg-tagger span { grid-column: 2; font-size: 13px; line-height: 1.5; color: var(--nb-muted); }
+#cfg-tagger button:hover { border-color: var(--nb-muted); }
+
+#cfg-tagger button[aria-checked="true"] {
+  border-color: var(--selection);
+  background: color-mix(in srgb, var(--selection) 6%, var(--nb-surface));
+}
+
+#cfg-tagger button[aria-checked="true"]::before { border: 5px solid var(--selection); }
+.config-place .config-row + .config-row { margin-top: 16px; }
 
 .config-form {
   flex: 1;
@@ -1612,29 +1676,23 @@ pre {
   -webkit-user-select: text;
 }
 
-.config-section + .config-section {
-  margin-top: 20px;
-  padding-top: 18px;
-  border-top: 2px solid var(--nb-rule);
-}
-
 .config-section-title {
-  margin: 0 0 12px;
-  font-size: 14px;
+  margin: 0 0 6px;
+  font-size: 22px;
   font-weight: 800;
   letter-spacing: -0.01em;
   color: var(--nb-ink);
 }
 
-.config-form .hint {
+.config-place .hint {
   font-weight: 400;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--nb-muted);
 }
 
 .config-row {
   display: grid;
-  grid-template-columns: 140px minmax(0, 1fr);
+  grid-template-columns: 88px minmax(0, 1fr);
   gap: 8px 16px;
   align-items: start;
 }
@@ -1704,7 +1762,7 @@ pre {
 }
 
 .config-row-threshold { margin-bottom: 14px; }
-.config-form input { height: 28px; padding: 0 8px; }
+.config-form input { height: 34px; padding: 0 8px; }
 
 .config-form input[type="number"] {
   width: 6.5em;
@@ -1790,9 +1848,16 @@ pre {
 }
 
 .config-search input {
-  width: 210px;
-  height: 30px;
-  padding: 0 10px;
+  width: min(300px, 42vw);
+  height: 34px;
+  padding: 0 10px 0 34px;
+}
+
+.config-search svg {
+  position: absolute;
+  left: 10px;
+  pointer-events: none;
+  color: var(--nb-muted);
 }
 
 .config-search-results {
@@ -1835,32 +1900,23 @@ pre {
 .config-search-results .result-place { font-size: 11px; color: var(--nb-muted); }
 .config-search-empty { padding: 8px 10px; font-size: 12px; color: var(--nb-muted); }
 
-.config-tabs { margin-top: 14px; }
-
-.config-tabpanel[hidden] { display: none; }
-
-.config-detection {
-  display: grid;
-  grid-template-columns: 165px minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
-}
-
 .config-subnav {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding-inline-end: 12px;
-  border-inline-end: 2px solid var(--nb-rule);
+  padding: 18px 12px;
+  border-inline-end: 1px solid var(--nb-rule);
+  background: var(--nb-bg);
+  overflow-y: auto;
 }
 
 .config-subnav button {
   display: flex;
   align-items: center;
   width: 100%;
-  padding: 8px 10px;
+  padding: 10px 12px;
   text-align: start;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--nb-muted);
   background: transparent;
@@ -1874,9 +1930,9 @@ pre {
 }
 
 .config-subnav button[aria-selected="true"] {
-  color: var(--nb-active-ink);
-  background: var(--nb-active-bg);
-  border-color: var(--nb-border);
+  color: var(--nb-surface);
+  background: var(--selection);
+  border-color: var(--selection);
 }
 
 .config-places { min-width: 0; }
@@ -1910,19 +1966,30 @@ pre {
   font: 12px var(--font-mono);
 }
 
-@media (max-width: 640px) {
-  .config-head-row { flex-direction: column; align-items: stretch; }
-  .config-search input { width: 100%; }
-  .config-detection { grid-template-columns: 1fr; }
+@media (max-width: 760px) {
+  .dialog.config .config-form { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .config-places { padding: 18px; }
   .config-subnav {
     flex-direction: row;
-    flex-wrap: wrap;
-    padding-inline-end: 0;
-    padding-bottom: 8px;
+    padding: 8px;
     border-inline-end: 0;
-    border-bottom: 2px solid var(--nb-rule);
+    border-bottom: 1px solid var(--nb-rule);
+    overflow-x: auto;
   }
-  .config-subnav button { width: auto; }
+  .config-subnav button { width: auto; white-space: nowrap; font-size: 13px; padding: 7px 10px; }
+  .dialog.config .dialog-actions { flex-wrap: wrap; padding: 10px; }
+  .dialog.config .btn { padding-inline: 8px; }
+}
+
+@media (max-width: 580px) {
+  .dialog.config { max-height: calc(100vh - 24px); width: calc(100vw - 24px); }
+  .dialog.config .dialog-head { padding-left: 12px; }
+  .config-head-row { gap: 8px; }
+  .config-search, .config-search input { width: 100%; min-width: 0; }
+  .config-search-results { right: -46px; width: calc(100vw - 54px); max-height: 45vh; }
+  .dialog.config .dialog-actions .spacer { flex-basis: 100%; height: 0; }
+  .dialog.config .dialog-actions { gap: 5px; }
+  .dialog.config .dialog-actions .btn { flex: 1; font-size: 11px; padding-inline: 4px; }
   .config-row,
   .config-grid,
   .config-list,
