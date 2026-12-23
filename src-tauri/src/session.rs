@@ -234,6 +234,26 @@ impl Session {
         Ok(canonical)
     }
 
+    /// Grants an imported document (PDF, DOCX, …) without adding it to the
+    /// Markdown recent list. Uploaded documents are converted on demand and
+    /// never become a compile source directly.
+    pub fn grant_import(&mut self, path: &Path) -> Result<PathBuf, String> {
+        let canonical = path
+            .canonicalize()
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        if !canonical.is_file() {
+            return Err(format!("{}: not a file", path.display()));
+        }
+        self.granted.insert(canonical.clone());
+        Ok(canonical)
+    }
+
+    /// Whether `path` was picked or dropped by the user and may be read.
+    pub fn is_granted(&self, path: &Path) -> bool {
+        path.canonicalize()
+            .is_ok_and(|canonical| self.granted.contains(&canonical))
+    }
+
     /// Replaces the recent list with one saved by an earlier run.
     pub fn set_recent(&mut self, paths: Vec<PathBuf>) {
         self.recent = paths;

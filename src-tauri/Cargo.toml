@@ -19,6 +19,8 @@ serde_json.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-updater = "2"
+# Local document -> Markdown conversion and scan detection (formats only: no network/native tools).
+anymd-core = { version = "8.5.19", default-features = false, features = ["formats"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

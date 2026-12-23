@@ -3,6 +3,9 @@
 /// (`capabilities/default.json`) grants its `allow-…` permission.
 const COMMANDS: &[&str] = &[
     "pick_markdown",
+    "pick_documents",
+    "convert_documents",
+    "save_text_markdown",
     "grant_paths",
     "startup_file",
     "analyze",

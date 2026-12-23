@@ -300,7 +300,15 @@ copy/paste and search.
 ### Desktop App
 
 Open a Markdown file (or drop one on the window, or pass it as an argument) to see the
-compiled document next to a block inspector and exported the HTML (or a whole folder). The
+compiled document next to a block inspector and exported the HTML (or a whole folder). To
+compile text straight from a chat or clipboard without saving a file, choose **File → Paste
+Markdown…** (`⌘⇧V` / `Ctrl+Shift+V`), paste the Markdown and press **Compile**; an optional
+title can be set in the same dialog. To start from a PDF, Word document, PowerPoint deck,
+spreadsheet, EPUB or HTML file, choose **File → Import Document…** (`⌘⇧O` /
+`Ctrl+Shift+O`) or drop it on the window. Mathia checks with anymd that the upload has
+selectable text (scanned, image-only pages are rejected as not markdownable), converts it to
+Markdown, and attaches the transcription prompt to it. Copy or save that packet into your
+LLM, then choose **Continue with LLM response…** and paste the answer back to compile it. The
 Preview follows edits made in another editor. Click a block in the preview or the list to
 inspect it, then correct it by hand — change its type, make it shorter or longer, or
 Mark it as not a block; corrections can be saved as JSON for mathia --overrides The list

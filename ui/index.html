@@ -18,6 +18,14 @@
         <span>Open…</span>
         <span class="menu-shortcut">Ctrl+O</span>
       </button>
+      <button type="button" class="menu-action" data-action="import_document">
+        <span>Import Document…</span>
+        <span class="menu-shortcut">Ctrl+Shift+O</span>
+      </button>
+      <button type="button" class="menu-action" data-action="paste_markdown">
+        <span>Paste Markdown…</span>
+        <span class="menu-shortcut">Ctrl+Shift+V</span>
+      </button>
       <div class="menubar-submenu-parent" id="win-recent-parent">
         <button type="button" class="menu-action submenu-trigger" id="win-recent-trigger">
           <span>Open Recent</span>
@@ -153,6 +161,8 @@
 
   <div class="bar-group bar-group-integrated" role="group" aria-label="Document files">
     <button id="open" class="btn" type="button" title="Open one file, or select several to merge them (⌘O / Ctrl+O)">Open…</button>
+    <button id="import-document" class="btn" type="button" title="Upload a PDF, Word, PowerPoint, spreadsheet or EPUB to convert with anymd and the transcription prompt (⌘⇧O / Ctrl+Shift+O)">Import…</button>
+    <button id="paste-markdown" class="btn" type="button" title="Paste Markdown text directly and compile it (⌘⇧V / Ctrl+Shift+V)">Paste…</button>
     <div class="menu-wrap" id="recent-wrap" hidden>
       <button id="recent-button" class="btn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="recent-menu">
         Recent
@@ -403,9 +413,10 @@
           <li class="how-step">
             <span class="step-badge" aria-hidden="true">1</span>
             <span class="step-line" aria-hidden="true"></span>
-            <h3>Transcribe your pages</h3>
-            <p>Give a vision model Mathia's prompt, then photos of the pages. Mathia repairs formulas that arrive without <code>$</code> signs and preserves bilingual Persian and English prose.</p>
+            <h3>Import a document or transcribe your pages</h3>
+            <p>Upload a PDF, Word, PowerPoint, spreadsheet or EPUB. Mathia checks it has selectable text, converts it with anymd, and attaches the transcription prompt so you can paste it into your LLM. Or copy the prompt and give a vision model photos of the pages yourself.</p>
             <div class="actions">
+              <button id="import-welcome" class="btn primary" type="button">Import document…</button>
               <button id="copy-prompt-empty" class="btn" type="button">Copy prompt</button>
               <button id="copy-continuation-prompt" class="btn" type="button">Copy continuation prompt</button>
               <button id="view-prompt" class="btn" type="button">Read prompts</button>
@@ -414,10 +425,11 @@
           <li class="how-step">
             <span class="step-badge" aria-hidden="true">2</span>
             <span class="step-line" aria-hidden="true"></span>
-            <h3>Open the Markdown or HTML</h3>
-            <p>Choose one file, select several to merge them in order, or drag and drop Markdown files anywhere onto this window.</p>
+            <h3>Open or paste the Markdown</h3>
+            <p>Choose one file, select several to merge them in order, drag and drop Markdown files anywhere onto this window, or paste Markdown text directly.</p>
             <div class="actions">
               <button id="open-welcome" class="btn primary" type="button">Open files…</button>
+              <button id="paste-welcome" class="btn" type="button">Paste Markdown…</button>
             </div>
           </li>
           <li class="how-step">
@@ -692,6 +704,55 @@
   </footer>
 </dialog>
 
+<dialog id="paste-dialog" class="dialog paste-dialog" aria-labelledby="paste-title">
+  <header class="dialog-head">
+    <button class="dialog-close" type="button" data-dialog-close aria-label="Close dialog">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <h2 id="paste-title">Paste Markdown</h2>
+    <p>Paste or type Markdown and LaTeX below to compile it directly. The text stays in memory and is not saved to disk.</p>
+  </header>
+  <div class="paste-body">
+    <label class="paste-title-field" for="paste-title-input">Document title <span class="hint">(optional)</span></label>
+    <input id="paste-title-input" type="text" placeholder="e.g. Lecture 4 Notes" autocomplete="off" spellcheck="false">
+    <label class="paste-source-label" for="paste-text">Markdown <span class="hint">(⌘V / Ctrl+V to paste, ⌘↵ / Ctrl+Enter to compile)</span></label>
+    <textarea id="paste-text" class="paste-text" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="# Chapter 1&#10;&#10;**Theorem 1.** Every group of prime order is cyclic.&#10;&#10;*Proof.* …"></textarea>
+    <p id="paste-message" class="config-error" role="status" hidden></p>
+  </div>
+  <footer class="dialog-actions">
+    <button id="paste-clipboard" class="btn" type="button" title="Read text from the clipboard into the box">Paste from clipboard</button>
+    <span class="spacer"></span>
+    <button id="paste-cancel" class="btn" type="button">Cancel</button>
+    <button id="paste-compile" class="btn primary" type="button" disabled>Compile</button>
+  </footer>
+</dialog>
+
+<dialog id="import-dialog" class="dialog import-dialog" aria-labelledby="import-title">
+  <header class="dialog-head">
+    <button class="dialog-close" type="button" data-dialog-close aria-label="Close dialog">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <h2 id="import-title">Import document</h2>
+    <p>Upload a PDF, Word, PowerPoint, Excel, CSV, EPUB or HTML file. Mathia checks each one is markdownable with anymd (scanned image-only pages are rejected), converts it to Markdown, and attaches the transcription prompt. Copy the result into your LLM, then bring its answer back to Mathia.</p>
+  </header>
+  <div class="import-body">
+    <p id="import-message" class="config-error" role="status" hidden></p>
+    <ul id="import-files" class="import-files" aria-label="Document import results" hidden></ul>
+    <div id="import-result" class="import-result" hidden>
+      <label class="import-label" for="import-packet">Ready for your LLM <span class="hint">(transcription prompt + converted Markdown)</span></label>
+      <textarea id="import-packet" class="paste-text import-packet" readonly spellcheck="false" aria-label="Prompt and converted Markdown to paste into your LLM"></textarea>
+    </div>
+  </div>
+  <footer class="dialog-actions">
+    <button id="import-choose" class="btn" type="button">Choose files…</button>
+    <span class="spacer"></span>
+    <button id="import-close" class="btn" type="button">Close</button>
+    <button id="import-save" class="btn" type="button" disabled title="Save the prompt and converted Markdown as a .md file">Save .md…</button>
+    <button id="import-copy" class="btn" type="button" disabled title="Copy the prompt and converted Markdown for your LLM">Copy for LLM</button>
+    <button id="import-continue" class="btn primary" type="button" disabled title="Paste your LLM's Markdown response and continue compiling">Continue with LLM response…</button>
+  </footer>
+</dialog>
+
 <section id="loading-screen" class="loading-screen" aria-live="polite" aria-label="Compiling document" hidden>
   <div class="loading-card">
     <svg class="deco deco-star loading-deco spin" viewBox="0 0 32 32" aria-hidden="true">
@@ -714,7 +775,7 @@
   </div>
 </section>
 
-<div id="drop" class="drop" hidden>Drop the Markdown or HTML file to open it</div>
+<div id="drop" class="drop" hidden>Drop a document, Markdown or HTML file</div>
 <script src="prompts.js"></script>
 <script src="main.js"></script>
 </body>

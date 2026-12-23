@@ -38,11 +38,22 @@ pub fn build_app_menu<R: Runtime>(
     }
 
     // --- File menu ---
-    let mut file_builder = SubmenuBuilder::new(app, "File").item(
-        &MenuItemBuilder::with_id("open", "Open…")
-            .accelerator("CmdOrCtrl+O")
-            .build(app)?,
-    );
+    let mut file_builder = SubmenuBuilder::new(app, "File")
+        .item(
+            &MenuItemBuilder::with_id("open", "Open…")
+                .accelerator("CmdOrCtrl+O")
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id("import_document", "Import Document…")
+                .accelerator("CmdOrCtrl+Shift+O")
+                .build(app)?,
+        )
+        .item(
+            &MenuItemBuilder::with_id("paste_markdown", "Paste Markdown…")
+                .accelerator("CmdOrCtrl+Shift+V")
+                .build(app)?,
+        );
 
     // Recent files submenu
     let mut recent_builder = SubmenuBuilder::new(app, "Open Recent");

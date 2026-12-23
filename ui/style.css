@@ -2208,6 +2208,151 @@ pre {
   padding: 0 10px;
 }
 
+/* ── Paste Markdown dialog ───────────────────────────────────────────── */
+
+.paste-dialog { width: min(760px, calc(100vw - 48px)); }
+
+.paste-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 16px 20px 14px;
+}
+
+.paste-title-field,
+.paste-source-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--nb-ink);
+}
+
+.paste-body .hint { font-weight: 400; color: var(--nb-muted); }
+
+.paste-title-field { margin-bottom: -2px; }
+.paste-source-label { margin-top: 6px; }
+
+.paste-body input[type="text"] {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+}
+
+.paste-text {
+  flex: 1;
+  min-height: 280px;
+  padding: 12px;
+  font: 12px/1.55 var(--font-mono);
+  color: var(--nb-ink);
+  background: var(--nb-bg);
+  border: 2px solid var(--nb-border);
+  border-radius: var(--radius-sm);
+  resize: vertical;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+.paste-body .config-error { margin: 0; }
+
+/* ── Import document dialog ──────────────────────────────────────────── */
+
+.import-dialog { width: min(860px, calc(100vw - 48px)); }
+
+.import-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 16px 20px 14px;
+  overflow: auto;
+}
+
+.import-body .config-error {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.import-files {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-file {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  background: var(--nb-surface);
+  border: 2px solid var(--nb-border);
+  border-radius: var(--radius-sm);
+}
+
+.import-file.rejected { background: var(--nb-surface-alt); }
+
+.import-file-mark {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--nb-bg);
+  background: var(--nb-ink);
+  border-radius: 50%;
+}
+
+.import-file-mark.bad { color: var(--nb-ink); background: var(--nb-surface-alt); border: 2px solid var(--nb-border); }
+
+.import-file-info { min-width: 0; }
+
+.import-file-name {
+  display: block;
+  font-size: 12px;
+  color: var(--nb-ink);
+  overflow-wrap: anywhere;
+}
+
+.import-file-meta {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--nb-muted);
+  overflow-wrap: anywhere;
+}
+
+.import-result {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+
+.import-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--nb-ink);
+}
+
+.import-label .hint { font-weight: 400; color: var(--nb-muted); }
+
+.import-packet {
+  min-height: 240px;
+  height: 38vh;
+  max-height: 46vh;
+  resize: vertical;
+}
+
 /* ── Loading screen ──────────────────────────────────────────────────── */
 
 .loading-screen {

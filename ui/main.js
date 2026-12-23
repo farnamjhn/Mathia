@@ -25,6 +25,8 @@
   const PREVIEW_SCHEME = "mathia-preview";
   const SUPPORTED_INPUT = /\.(md|markdown|mdown|txt|html|htm)$/i;
   const HTML_EXT = /\.(html|htm)$/i;
+  // Documents that go through the anymd import pipeline when dropped.
+  const UPLOAD_DOCUMENT_INPUT = /\.(pdf|docx|docm|dotx|pptx|pptm|ppsx|xlsx|xlsm|xltx|xls|ods|csv|tsv|epub|xhtml)$/i;
   const AI_PROVIDERS = ["anthropic", "openai", "gemini", "openai-compatible"];
 
   const $ = (id) => document.getElementById(id);
@@ -38,6 +40,17 @@
 
   const el = {
     home: $("home"), open: $("open"), reload: $("reload"), export: $("export"),
+    pasteMarkdown: $("paste-markdown"), pasteWelcome: $("paste-welcome"),
+    pasteDialog: $("paste-dialog"), pasteTitleInput: $("paste-title-input"),
+    pasteText: $("paste-text"), pasteMessage: $("paste-message"),
+    pasteClipboard: $("paste-clipboard"), pasteCancel: $("paste-cancel"),
+    pasteCompile: $("paste-compile"),
+    importDocument: $("import-document"), importWelcome: $("import-welcome"),
+    importDialog: $("import-dialog"), importMessage: $("import-message"),
+    importFiles: $("import-files"), importResult: $("import-result"),
+    importPacket: $("import-packet"), importChoose: $("import-choose"),
+    importClose: $("import-close"), importSave: $("import-save"),
+    importCopy: $("import-copy"), importContinue: $("import-continue"),
     undo: $("undo"), redo: $("redo"),
     ai: $("ai"), math: $("render-math"), showText: $("show-text"),
     status: $("status"), blocks: $("blocks"), panes: $("panes"),
@@ -194,10 +207,15 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
   /** How often the open file is checked for changes made elsewhere (ms). */
   const WATCH_INTERVAL = 1000;
 
-  /** @type {{path: string} | {multi_path: string[]} | null} */
+  /** @type {{path: string} | {multi_path: string[]} | {text: string} | null} */
   let source = null;
   let customTitle = null;
+  let textOrigin = "Pasted Markdown";
   let orderPaths = [];
+  /** Last document import: converted docs, rejected files, and the LLM packet. */
+  let importDocs = [];
+  let importRejected = [];
+  let importPacket = "";
   let analysis = null;
   let revision = 0;
   /** Latest document palette CSS, pushed into the preview without recompiling. */
@@ -392,6 +410,12 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
     return path.split(/[\\/]/).pop();
   }
 
+  function fileStem(name) {
+    const base = fileName(name);
+    const dot = base.lastIndexOf(".");
+    return dot > 0 ? base.slice(0, dot) : base;
+  }
+
   function titleCase(word) {
     return word.charAt(0).toUpperCase() + word.slice(1);
   }
@@ -492,13 +516,13 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
     }
   }
 
-  function showLoading(title, desc) {
+  function showLoading(title, desc, stage) {
     if (!el.loadingScreen) return;
     loadingStartTime = performance.now();
     loadingVisible = true;
     if (title && el.loadingTitle) el.loadingTitle.textContent = title;
     if (desc && el.loadingDesc) el.loadingDesc.textContent = desc;
-    setProgress(5, "Preparing compilation…");
+    setProgress(5, stage || "Preparing compilation…");
     el.loadingScreen.classList.remove("loading-fade-out");
     el.loadingScreen.hidden = false;
   }
@@ -591,8 +615,8 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
         name = customTitle || fileName(source.path);
         tooltip = source.path;
       } else if (source.text) {
-        name = customTitle || "Sample note set";
-        tooltip = "Sample note set";
+        name = customTitle || textOrigin;
+        tooltip = textOrigin;
       }
       setDocumentTitle(name + " — Mathia");
       el.docName.textContent = name;
@@ -625,6 +649,7 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
   async function goHome() {
     source = null;
     customTitle = null;
+    textOrigin = "Pasted Markdown";
     selected = null;
     selectedStart = null;
     analysis = null;
@@ -672,11 +697,10 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
     await refresh();
   }
 
-  async function openSample(key) {
-    const sample = SAMPLE_DOCUMENTS[key];
-    if (!sample) return;
-    source = { text: sample.content };
-    customTitle = sample.name;
+  async function openText(text, title, origin) {
+    source = { text };
+    customTitle = title || null;
+    textOrigin = origin || "Pasted Markdown";
     selected = null;
     selectedStart = null;
     analysis = null;
@@ -695,6 +719,268 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
       return;
     }
     await refresh();
+  }
+
+  async function openSample(key) {
+    const sample = SAMPLE_DOCUMENTS[key];
+    if (!sample) return;
+    await openText(sample.content, sample.name, "Sample note set");
+  }
+
+  // ── Paste Markdown ────────────────────────────────────────────────────
+
+  function setPasteMessage(text, isError) {
+    el.pasteMessage.textContent = text || "";
+    el.pasteMessage.classList.toggle("ok", !isError);
+    el.pasteMessage.hidden = !text;
+  }
+
+  function updatePasteButton() {
+    el.pasteCompile.disabled = !el.pasteText.value.trim();
+  }
+
+  function openPasteDialog(suggestedTitle) {
+    setPasteMessage("");
+    if (typeof suggestedTitle === "string" && suggestedTitle.trim()) {
+      el.pasteTitleInput.value = suggestedTitle.trim();
+    }
+    updatePasteButton();
+    if (!el.pasteDialog.open) el.pasteDialog.showModal();
+    el.pasteText.focus();
+  }
+
+  async function pasteFromClipboard() {
+    if (!navigator.clipboard || !navigator.clipboard.readText) {
+      setPasteMessage("Clipboard access is unavailable here. Press ⌘V / Ctrl+V in the box to paste.", true);
+      el.pasteText.focus();
+      return;
+    }
+    try {
+      const text = await navigator.clipboard.readText();
+      if (!text) {
+        setPasteMessage("The clipboard has no text.", true);
+        el.pasteText.focus();
+        return;
+      }
+      const start = el.pasteText.selectionStart ?? el.pasteText.value.length;
+      const end = el.pasteText.selectionEnd ?? el.pasteText.value.length;
+      el.pasteText.setRangeText(text, start, end, "end");
+      el.pasteText.dispatchEvent(new Event("input", { bubbles: true }));
+      setPasteMessage("");
+      updatePasteButton();
+      el.pasteText.focus();
+    } catch (_) {
+      setPasteMessage("Could not read the clipboard. Press ⌘V / Ctrl+V in the box to paste.", true);
+      el.pasteText.focus();
+    }
+  }
+
+  // The transcription prompt asks the LLM to return its answer inside one
+  // markdown code block. If the whole paste is that block, compile its body.
+  function unwrapMarkdownFence(text) {
+    const trimmed = text.trim();
+    const match = trimmed.match(/^(`{3,}|~{3,})([^\n]*)\r?\n([\s\S]*?)\r?\n\1\s*$/);
+    if (!match) return text;
+    const language = match[2].trim().toLowerCase();
+    if (language && language !== "markdown" && language !== "md") return text;
+    if (match[3].split(/\r?\n/).some((line) => line.trim() === match[1])) return text;
+    return match[3];
+  }
+
+  async function compilePastedMarkdown() {
+    const raw = el.pasteText.value;
+    if (!raw.trim()) {
+      setPasteMessage("Paste some Markdown first.", true);
+      el.pasteText.focus();
+      return;
+    }
+    const text = unwrapMarkdownFence(raw);
+    if (!text.trim()) {
+      setPasteMessage("Paste some Markdown first.", true);
+      el.pasteText.focus();
+      return;
+    }
+    const title = el.pasteTitleInput.value.trim() || null;
+    el.pasteDialog.close();
+    el.pasteText.value = "";
+    el.pasteTitleInput.value = "";
+    setPasteMessage("");
+    updatePasteButton();
+    await openText(text, title, "Pasted Markdown");
+  }
+
+  // ── Import documents ──────────────────────────────────────────────────
+
+  const IMPORT_PREAMBLE = "The uploaded document has been extracted to Markdown below instead of being attached as images. Treat the text between the document markers as the pages to transcribe following every instruction above, and return only the fenced Markdown transcription.";
+
+  function composeImportPacket(docs) {
+    const blocks = [initialPromptText.trim(), "---", IMPORT_PREAMBLE];
+    docs.forEach((doc, index) => {
+      blocks.push("<<< DOCUMENT " + (index + 1) + ": " + doc.name + " (" + doc.format + ") >>>");
+      blocks.push((doc.markdown || "").trim());
+      blocks.push("<<< END DOCUMENT " + (index + 1) + " >>>");
+    });
+    return blocks.join("\n\n") + "\n";
+  }
+
+  function renderImportDialog() {
+    const hasDocs = importDocs.length > 0;
+    const items = [];
+    for (const doc of importDocs) {
+      const item = node("li", "import-file");
+      item.append(node("span", "import-file-mark", "✓"));
+      const info = node("span", "import-file-info");
+      info.append(node("strong", "import-file-name", doc.name));
+      const units = doc.units === 1 ? "1 unit" : doc.units + " units";
+      info.append(node("span", "import-file-meta", String(doc.format || "document").toUpperCase() + " · " + units));
+      item.append(info);
+      items.push(item);
+    }
+    for (const bad of importRejected) {
+      const item = node("li", "import-file rejected");
+      item.append(node("span", "import-file-mark bad", "✕"));
+      const info = node("span", "import-file-info");
+      info.append(node("strong", "import-file-name", bad.name));
+      info.append(node("span", "import-file-meta", bad.reason));
+      item.append(info);
+      items.push(item);
+    }
+    el.importFiles.replaceChildren(...items);
+    el.importFiles.hidden = items.length === 0;
+
+    el.importMessage.classList.remove("ok");
+    if (!hasDocs && importRejected.length > 0) {
+      el.importMessage.textContent = "These files are not markdownable: " +
+        importRejected.map((bad) => bad.name + " — " + bad.reason).join("; ");
+      el.importMessage.hidden = false;
+    } else if (hasDocs && importRejected.length > 0) {
+      el.importMessage.textContent = "Converted " + importDocs.length +
+        (importDocs.length === 1 ? " document" : " documents") + "; skipped " + importRejected.length +
+        (importRejected.length === 1 ? " file that is not markdownable." : " files that are not markdownable.");
+      el.importMessage.hidden = false;
+    } else if (hasDocs) {
+      el.importMessage.textContent = (importDocs.length === 1 ? "1 document converted" : importDocs.length + " documents converted") +
+        " to Markdown with anymd. Copy the result into your LLM, then bring its response back.";
+      el.importMessage.classList.add("ok");
+      el.importMessage.hidden = false;
+    } else {
+      el.importMessage.textContent = "";
+      el.importMessage.hidden = true;
+    }
+
+    el.importResult.hidden = !hasDocs;
+    el.importPacket.value = hasDocs ? importPacket : "";
+    el.importCopy.disabled = !hasDocs;
+    el.importSave.disabled = !hasDocs;
+    el.importContinue.disabled = !hasDocs;
+    el.importCopy.textContent = "Copy for LLM";
+  }
+
+  function showImportFailure(message) {
+    importDocs = [];
+    importRejected = [];
+    importPacket = "";
+    renderImportDialog();
+    el.importMessage.textContent = message;
+    el.importMessage.hidden = false;
+    if (!el.importDialog.open) el.importDialog.showModal();
+  }
+
+  async function pickImportDocuments() {
+    let paths;
+    try {
+      paths = await invoke("pick_documents");
+    } catch (error) {
+      showImportFailure(String(error));
+      return;
+    }
+    if (!paths || paths.length === 0) return;
+    await convertImportPaths(paths);
+  }
+
+  async function convertImportPaths(paths) {
+    if (!paths || paths.length === 0) return;
+    if (el.importDialog.open) el.importDialog.close();
+    showLoading(
+      "Preparing documents…",
+      "Checking markdownability and converting to Markdown with anymd",
+      "Checking markdownability…"
+    );
+    setProgress(35, "Converting documents to Markdown…");
+    let outcome = null;
+    let failure = null;
+    try {
+      outcome = await invoke("convert_documents", { paths });
+    } catch (error) {
+      failure = String(error);
+    } finally {
+      await finishLoading();
+    }
+    if (failure !== null) {
+      showImportFailure(failure);
+      setStatus(failure, true);
+      return;
+    }
+    importDocs = outcome && Array.isArray(outcome.documents) ? outcome.documents : [];
+    importRejected = outcome && Array.isArray(outcome.rejected) ? outcome.rejected : [];
+    importPacket = importDocs.length > 0 ? composeImportPacket(importDocs) : "";
+    renderImportDialog();
+    if (!el.importDialog.open) el.importDialog.showModal();
+    if (importDocs.length === 0) {
+      setStatus("No markdownable documents were found", true);
+    } else if (importRejected.length > 0) {
+      setStatus(importDocs.length + " converted, " + importRejected.length + " not markdownable", true);
+    } else {
+      setStatus(importDocs.length === 1
+        ? "Converted " + importDocs[0].name + " to Markdown"
+        : "Converted " + importDocs.length + " documents to Markdown");
+    }
+  }
+
+  async function copyImportPacket() {
+    if (!importPacket) return;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(importPacket);
+      } else {
+        copyViaSelection(importPacket);
+      }
+    } catch (_) {
+      try {
+        copyViaSelection(importPacket);
+      } catch (error) {
+        setStatus("Could not copy the prompt: " + error.message, true);
+        return;
+      }
+    }
+    setStatus("Copied the prompt and converted Markdown. Paste it into your LLM.");
+    el.importCopy.textContent = "Copied";
+    clearTimeout(el.importCopy.copyTimer);
+    el.importCopy.copyTimer = setTimeout(() => { el.importCopy.textContent = "Copy for LLM"; }, 1600);
+  }
+
+  async function saveImportPacket() {
+    if (!importPacket) return;
+    const defaultName = importDocs.length === 1
+      ? fileStem(importDocs[0].name) + ".prompt.md"
+      : "documents.prompt.md";
+    try {
+      const dest = await invoke("save_text_markdown", { text: importPacket, defaultName });
+      if (dest) setStatus("Saved the LLM packet to " + dest);
+    } catch (error) {
+      setStatus(String(error), true);
+    }
+  }
+
+  function continueImportToPaste() {
+    let title = "Imported documents";
+    if (importDocs.length === 1) {
+      const doc = importDocs[0];
+      title = (doc.title && doc.title.trim()) || fileStem(doc.name);
+    }
+    el.importDialog.close();
+    openPasteDialog(title);
+    setStatus("Paste the Markdown response from your LLM, then press Compile.");
   }
 
   async function openMultiPath(paths, title) {
@@ -2231,6 +2517,12 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
       case "open":
         open();
         break;
+      case "import_document":
+        pickImportDocuments();
+        break;
+      case "paste_markdown":
+        openPasteDialog();
+        break;
       case "clear_recent":
         invoke("clear_recent")
           .then(loadRecent)
@@ -2644,6 +2936,41 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
 
   el.open.addEventListener("click", open);
   el.openWelcome.addEventListener("click", open);
+  if (el.importDocument) el.importDocument.addEventListener("click", pickImportDocuments);
+  if (el.importWelcome) el.importWelcome.addEventListener("click", pickImportDocuments);
+  el.importChoose.addEventListener("click", pickImportDocuments);
+  el.importClose.addEventListener("click", () => el.importDialog.close());
+  el.importCopy.addEventListener("click", copyImportPacket);
+  el.importSave.addEventListener("click", saveImportPacket);
+  el.importContinue.addEventListener("click", continueImportToPaste);
+  el.importDialog.addEventListener("click", (event) => {
+    if (event.target === el.importDialog) el.importDialog.close();
+  });
+  if (el.pasteMarkdown) el.pasteMarkdown.addEventListener("click", () => openPasteDialog());
+  if (el.pasteWelcome) el.pasteWelcome.addEventListener("click", () => openPasteDialog());
+  el.pasteText.addEventListener("input", () => {
+    setPasteMessage("");
+    updatePasteButton();
+  });
+  el.pasteClipboard.addEventListener("click", pasteFromClipboard);
+  el.pasteCompile.addEventListener("click", compilePastedMarkdown);
+  el.pasteCancel.addEventListener("click", () => el.pasteDialog.close());
+  el.pasteTitleInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      event.stopPropagation();
+      compilePastedMarkdown();
+    }
+  });
+  el.pasteDialog.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      compilePastedMarkdown();
+    }
+  });
+  el.pasteDialog.addEventListener("click", (event) => {
+    if (event.target === el.pasteDialog) el.pasteDialog.close();
+  });
   if (el.sampleSpectral) {
     el.sampleSpectral.addEventListener("click", () => openSample("spectral"));
   }
@@ -2747,7 +3074,8 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
     .catch(() => {});
 
   window.addEventListener("keydown", (event) => {
-    if (el.guideDialog.open || el.configDialog.open || (el.aboutDialog && el.aboutDialog.open)) return;
+    if (el.guideDialog.open || el.configDialog.open || (el.aboutDialog && el.aboutDialog.open) ||
+        (el.pasteDialog && el.pasteDialog.open) || (el.importDialog && el.importDialog.open)) return;
     if (event.key === "Escape") {
       closeMenus();
       closeWinMenus();
@@ -2762,6 +3090,8 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
       else undoChange();
     } else if (key === "y" && !typing) redoChange();
     else if (key === "e" && event.shiftKey && analysis) toggleLiveEdit();
+    else if (key === "v" && event.shiftKey) openPasteDialog();
+    else if (key === "o" && event.shiftKey) pickImportDocuments();
     else if (key === "o") open();
     else if (key === "f" && analysis) el.filter.focus();
     else if (key === "e" && !event.shiftKey) {
@@ -2869,9 +3199,17 @@ $$ u + v \in V, \quad a v \in V. \tag{5.1} $$
   listen("tauri://drag-leave", () => { el.drop.hidden = true; });
   listen("tauri://drag-drop", (event) => {
     el.drop.hidden = true;
-    const paths = (event.payload.paths || []).filter((p) => SUPPORTED_INPUT.test(p));
+    const all = event.payload.paths || [];
+    const markdownPaths = all.filter((p) => SUPPORTED_INPUT.test(p));
+    const documentPaths = all.filter((p) => UPLOAD_DOCUMENT_INPUT.test(p));
+    if (documentPaths.length > 0 && markdownPaths.length === 0) {
+      if (el.orderDialog.open) el.orderDialog.close();
+      convertImportPaths(documentPaths);
+      return;
+    }
+    const paths = markdownPaths;
     if (paths.length === 0) {
-      setStatus("Drop Markdown or HTML files (.md, .html, .txt)", true);
+      setStatus("Drop documents (PDF, DOCX, …), Markdown or HTML files", true);
       return;
     }
     if (el.orderDialog.open) {

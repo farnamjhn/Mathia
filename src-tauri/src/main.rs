@@ -11,6 +11,7 @@
 
 mod colors;
 mod decision;
+mod documents;
 mod menu;
 mod session;
 mod theme;
@@ -252,6 +253,98 @@ async fn pick_markdown(app: AppHandle, state: State<'_, Shared>) -> Result<Vec<S
     }
     save_recent(&app, &session);
     Ok(granted)
+}
+
+/// Opens the file dialog for uploaded documents. Returns the chosen paths
+/// (canonical, granted for conversion) in order, or an empty list if cancelled.
+#[tauri::command]
+async fn pick_documents(app: AppHandle, state: State<'_, Shared>) -> Result<Vec<String>, String> {
+    let Some(picked) = app
+        .dialog()
+        .file()
+        .add_filter("Documents", documents::DOCUMENT_EXTENSIONS)
+        .blocking_pick_files()
+    else {
+        return Ok(Vec::new());
+    };
+    let mut session = lock(&state);
+    let mut granted = Vec::new();
+    for item in picked {
+        let path = item.into_path().map_err(|e| e.to_string())?;
+        if !documents::is_document(&path) {
+            continue;
+        }
+        let canon = session.grant_import(&path)?;
+        granted.push(display(&canon));
+    }
+    Ok(granted)
+}
+
+/// Validates and converts picked/dropped documents to Markdown with anymd.
+/// Scanned/image-only documents are reported in `rejected` instead of being
+/// converted into empty text.
+#[tauri::command]
+async fn convert_documents(
+    state: State<'_, Shared>,
+    paths: Vec<String>,
+) -> Result<documents::ImportOutcome, String> {
+    let canonical: Vec<std::path::PathBuf> = {
+        let session = lock(&state);
+        let mut canonical = Vec::with_capacity(paths.len());
+        for raw in paths {
+            let path = std::path::PathBuf::from(&raw);
+            if !documents::is_document(&path) {
+                return Err(format!("{raw}: unsupported document type"));
+            }
+            if !session.is_granted(&path) {
+                return Err(format!(
+                    "{raw}: not chosen in Mathia (use Import or drop the file on the window)"
+                ));
+            }
+            canonical.push(path.canonicalize().map_err(|e| format!("{raw}: {e}"))?);
+        }
+        canonical
+    };
+    tauri::async_runtime::spawn_blocking(move || documents::convert_paths(&canonical))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Saves text produced by the import pipeline (prompt + converted Markdown)
+/// where the user says. Returns the destination, or `None` if cancelled.
+#[tauri::command]
+async fn save_text_markdown(
+    app: AppHandle,
+    text: String,
+    default_name: String,
+) -> Result<Option<String>, String> {
+    if text.len() > 64 * 1024 * 1024 {
+        return Err("the Markdown file is too large to save".into());
+    }
+    let mut name = default_name
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("")
+        .trim()
+        .replace([':', '*', '?', '"', '<', '>', '|'], "_");
+    if name.is_empty() {
+        name = "mathia-import".into();
+    }
+    if !name.to_ascii_lowercase().ends_with(".md") {
+        name.push_str(".md");
+    }
+    let Some(dest) = app
+        .dialog()
+        .file()
+        .add_filter("Markdown", &["md"])
+        .set_file_name(name)
+        .blocking_save_file()
+    else {
+        return Ok(None);
+    };
+    let dest = dest.into_path().map_err(|e| e.to_string())?;
+    std::fs::write(&dest, text).map_err(|e| format!("{}: {e}", dest.display()))?;
+    Ok(Some(display(&dest)))
 }
 
 /// Explicitly grants a list of paths so the session can read them.
@@ -1172,8 +1265,12 @@ fn main() {
                 WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => {
                     let state = window.state::<Shared>();
                     let mut session = lock(&state);
-                    for path in paths.iter().filter(|p| session::is_supported(p)) {
-                        let _ = session.grant(path);
+                    for path in paths.iter() {
+                        if session::is_supported(path) {
+                            let _ = session.grant(path);
+                        } else if documents::is_document(path) {
+                            let _ = session.grant_import(path);
+                        }
                     }
                     save_recent(window.app_handle(), &session);
                 }
@@ -1182,6 +1279,9 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             pick_markdown,
+            pick_documents,
+            convert_documents,
+            save_text_markdown,
             grant_paths,
             startup_file,
             analyze,
